@@ -112,6 +112,32 @@ func anyStrings(a []any) []string {
 	return b
 }
 
+func TestPostgresUpgradePasswordSecretTargets(t *testing.T) {
+	for _, target := range []string{"postgres_password", "/run/secrets/postgres_password", "/elsewhere/postgres_password", "elsewhere/postgres_password", ""} {
+		t.Run(target, func(t *testing.T) {
+			f := newPostgresFixture(t)
+			c := obj(obj(obj(obj(f.state["service"])["custom-stack_postgres"])["Spec"])["TaskTemplate"])
+			secret := obj(arr(obj(c["ContainerSpec"])["Secrets"])[0])
+			obj(secret["File"])["Name"] = target
+			valid := target == "postgres_password" || target == "/run/secrets/postgres_password"
+			output := f.execute(valid, "--postgres-upgrade")
+			equal(t, postgresReplicas(f.state, "postgres"), 1)
+			equal(t, postgresReplicas(f.state, "caddy-docker-proxy"), 1)
+			if !valid {
+				if !strings.Contains(output, "PostgreSQL password secret reference is missing") {
+					t.Fatal("unexpected failure", output)
+				}
+				for _, command := range arr(f.state["commands"]) {
+					a := arr(command)
+					if len(a) > 1 && a[0] == "service" && (a[1] == "scale" || a[1] == "update" || a[1] == "create") {
+						t.Fatal("service changed with an invalid secret target", a)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestPostgresUpgradeFailures(t *testing.T) {
 	for _, scenario := range []string{"missing_image", "multiple_managers", "wrong_node", "wrong_image_version", "newer_upgrader", "older_source_binary", "unclean_shutdown", "bad_archive", "external_storage", "interrupted_backup", "failed_upgrade", "interrupted_upgrade", "no_upgrade", "sql_unready", "upgrade_timeout", "update_failed"} {
 		t.Run(scenario, func(t *testing.T) {

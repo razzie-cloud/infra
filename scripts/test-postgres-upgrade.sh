@@ -49,7 +49,8 @@ for image in "postgres:$source_tag" "postgres:$target_tag" "pgautoupgrade/pgauto
 done
 printf 'fixture-only-password' | inner secret create postgres_password - >/dev/null
 inner volume create pge2e-postgres >/dev/null
-inner service create --detach=true --name pge2e_postgres --label com.docker.stack.namespace=pge2e --replicas 1 --mount type=volume,source=pge2e-postgres,target=/var/lib/postgresql/data --secret source=postgres_password,target=postgres_password --env POSTGRES_USER=razcloud --env POSTGRES_DB=razcloud --env POSTGRES_PASSWORD_FILE=/run/secrets/postgres_password "postgres:$source_tag" >/dev/null
+inner service create --detach=true --name pge2e_postgres --label com.docker.stack.namespace=pge2e --replicas 1 --mount type=volume,source=pge2e-postgres,target=/var/lib/postgresql/data --secret source=postgres_password,target=/run/secrets/postgres_password --env POSTGRES_USER=razcloud --env POSTGRES_DB=razcloud --env POSTGRES_PASSWORD_FILE=/run/secrets/postgres_password "postgres:$source_tag" >/dev/null
+[[ $(inner service inspect pge2e_postgres --format '{{(index .Spec.TaskTemplate.ContainerSpec.Secrets 0).File.Name}}') == /run/secrets/postgres_password ]]
 inner service create --detach=true --name pge2e_caddy-docker-proxy --label com.docker.stack.namespace=pge2e --replicas 1 caddy:2-alpine >/dev/null
 container_id() { inner ps --filter label=com.docker.swarm.service.name=pge2e_postgres --format '{{.ID}}'; }
 wait_sql() {

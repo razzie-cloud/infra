@@ -155,7 +155,8 @@ func (u *postgresUpgrade) preflight() {
 	}
 	for _, s := range arr(c["Secrets"]) {
 		s := obj(s)
-		if str(obj(s["File"])["Name"]) == "postgres_password" {
+		target := str(obj(s["File"])["Name"])
+		if target == "postgres_password" || target == env["POSTGRES_PASSWORD_FILE"] {
 			u.secret = s
 		}
 	}

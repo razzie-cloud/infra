@@ -99,7 +99,7 @@ func (u *postgresUpgrade) preflight() {
 		fail("This target supports upgrading the standard Alpine PostgreSQL 17 volume to an explicit PostgreSQL 18 or 19 Alpine tag")
 	}
 	u.major = intValue(match[1])
-	upgrader := fallback(d.env, "POSTGRES_UPGRADE_IMAGE", "pgautoupgrade/pgautoupgrade:"+tag)
+	upgrader := fallback(d.env, "POSTGRES_UPGRADE_IMAGE", "ghcr.io/razzie-cloud/pgautoupgrade:"+tag)
 	if !regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]*$`).MatchString(upgrader) {
 		fail("POSTGRES_UPGRADE_IMAGE must be a container image reference")
 	}

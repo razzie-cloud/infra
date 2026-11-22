@@ -4,9 +4,9 @@
 set -euo pipefail
 umask 077
 infra_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-source_tag=${PGE2E_SOURCE_TAG:-17.11-alpine}
-target_tag=${PGE2E_TARGET_TAG:-18-alpine}
-upgrade_image=${PGE2E_UPGRADE_IMAGE:-pgautoupgrade/pgautoupgrade:$target_tag}
+source_tag=${PGE2E_SOURCE_TAG:-17.12-alpine}
+target_tag=${PGE2E_TARGET_TAG:-19-alpine}
+upgrade_image=${PGE2E_UPGRADE_IMAGE:-ghcr.io/razzie-cloud/pgautoupgrade:$target_tag}
 fixture=$(mktemp -d /tmp/razcloud-postgres-e2e.XXXXXXXX)
 name=razcloud-postgres-e2e-${fixture##*.}
 outer() { env -u DOCKER_CONTEXT -u DOCKER_HOST docker --context default "$@"; }
@@ -134,7 +134,7 @@ DOCKER_CONTEXT=postgres-e2e
 DOCKER_CLI=$fixture/docker
 STACK_NAME=pge2e
 POSTGRES_IMAGE_TAG=$target_tag
-POSTGRES_UPGRADE_IMAGE=$upgrade_image
+POSTGRES_UPGRADE_IMAGE=${PGE2E_UPGRADE_IMAGE:-}
 POSTGRES_VOLUME_TARGET=/var/lib/postgresql
 POSTGRES_BACKUP_DIR=$fixture/backups
 POSTGRES_UPGRADE_TIMEOUT=300

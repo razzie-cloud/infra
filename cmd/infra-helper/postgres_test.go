@@ -176,16 +176,25 @@ func TestPostgresUpgradeAllowsNewerDestinationMinor(t *testing.T) {
 }
 
 func TestPostgresUpgradeTo19WithCustomImage(t *testing.T) {
-	for _, scenario := range []string{"success", "wrong_upgrader_major", "wrong_cluster_major"} {
+	for _, scenario := range []string{"success", "upstream_override", "wrong_upgrader_major", "wrong_cluster_major"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := newPostgresFixture(t)
 			f.env["POSTGRES_IMAGE_TAG"] = "19-alpine"
 			f.env["POSTGRES_UPGRADE_IMAGE"] = "ghcr.io/razzie-cloud/pgautoupgrade:19-alpine"
+			expectedRepo := "ghcr.io/razzie-cloud/pgautoupgrade"
+			if scenario == "success" {
+				f.env["POSTGRES_UPGRADE_IMAGE"] = ""
+			}
+			if scenario == "upstream_override" {
+				expectedRepo = "pgautoupgrade/pgautoupgrade"
+				f.env["POSTGRES_UPGRADE_IMAGE"] = expectedRepo + ":19-alpine"
+			}
 			f.state["target_major"] = 19
-			if scenario != "success" {
+			success := scenario == "success" || scenario == "upstream_override"
+			if !success {
 				f.state[scenario] = true
 			}
-			f.execute(scenario == "success", "--postgres-upgrade")
+			f.execute(success, "--postgres-upgrade")
 			wantReplicas := 1
 			if scenario == "wrong_cluster_major" {
 				wantReplicas = 0
@@ -199,7 +208,7 @@ func TestPostgresUpgradeTo19WithCustomImage(t *testing.T) {
 					if !strings.Contains(joined, "PGDATA=/var/lib/postgresql/19/docker") {
 						t.Fatal("wrong data directory", a)
 					}
-					equal(t, a[len(a)-1], "ghcr.io/razzie-cloud/pgautoupgrade@sha256:"+strings.Repeat("a", 64))
+					equal(t, a[len(a)-1], expectedRepo+"@sha256:"+strings.Repeat("a", 64))
 				}
 				if scenario == "wrong_upgrader_major" && len(a) > 1 && a[0] == "service" && (a[1] == "scale" || a[1] == "update" || a[1] == "create") {
 					t.Fatal("service changed before version validation", a)

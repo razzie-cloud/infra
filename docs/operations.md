@@ -84,7 +84,7 @@ distribution migrations need a manual procedure. It does not change the local
 development Compose stack.
 
 Choose a destination tag available in `postgres`. By default the migration uses
-`pgautoupgrade/pgautoupgrade` with the same tag; `POSTGRES_UPGRADE_IMAGE` accepts a
+`ghcr.io/razzie-cloud/pgautoupgrade` with the same tag; `POSTGRES_UPGRADE_IMAGE` accepts a
 full custom image reference, including a registry digest.
 The helper checks the actual binaries: the official destination minor version
 must be at least as recent as the upgrader's binary of that same major. Starting a
@@ -201,9 +201,9 @@ transferred into the fixture. Test services share only the nested daemon's
 private network namespace; no Docker responses are mocked. This also works
 when the machine's kernel cannot create Docker bridge veth interfaces.
 
-The default source tag is deliberately pinned to an older minor release to
-exercise compatibility with the upgrader's bundled source binary; the database is
-created fresh, never downgraded. `PGE2E_SOURCE_TAG` and `PGE2E_TARGET_TAG` select
+The default fixture uses PostgreSQL 17.12 and upgrades to PostgreSQL 19 with the
+default GHCR image. The database is created fresh, never downgraded.
+`PGE2E_SOURCE_TAG` and `PGE2E_TARGET_TAG` select
 other published fixture images; `PGE2E_UPGRADE_IMAGE` selects the migration image.
 To test the custom PostgreSQL 17.12 to 19 upgrade:
 

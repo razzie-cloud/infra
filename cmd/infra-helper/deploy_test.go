@@ -50,7 +50,7 @@ func newFixture(t *testing.T) *fixture {
 	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "razchess", "geoip-server", "postgres", "valkey"} {
 		services[name] = object{"image": "test/" + name + ":selected", "environment": object{}, "deploy": object{"replicas": 1}}
 	}
-	at(obj(services["database-broker"]), "healthcheck")["test"] = []any{"CMD", "/readyz"}
+	at(obj(services["database-broker"]), "healthcheck")["test"] = []any{"CMD", "/database-broker", "healthcheck"}
 	for _, c := range []string{"access_gateway", "files", "notes"} {
 		at(obj(services[str(apps[c])]), "environment")["POSTGRES_URI_FROM"] = "http://database-broker:8080/v1/instances/postgres/" + c + "/uri"
 	}
@@ -152,6 +152,10 @@ func kindCount(s object, kind string) int {
 func TestRedeployAndPolicyEdits(t *testing.T) {
 	f := newFixture(t)
 	f.execute(true)
+	broker := obj(obj(f.final()["services"])["database-broker"])
+	equal(t, obj(broker["healthcheck"])["test"], []any{"CMD", "/database-broker", "healthcheck"})
+	equal(t, obj(broker["environment"])["HEALTH_PORT"], "8081")
+	equal(t, obj(broker["environment"])["TLS_CERT_FILE"], "/run/configs/broker_cert.pem")
 	lengths := f.lengths()
 	if len(lengths) != 8 || kindCount(f.state, "master") != 1 {
 		t.Fatal("unexpected initial secrets")

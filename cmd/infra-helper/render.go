@@ -107,7 +107,7 @@ func (d *deployment) render(base object, enforcement string) object {
 	e["TLS_KEY_FILE"] = "/run/secrets/broker_tls_key"
 	e["HEALTH_PORT"] = "8081"
 	e["SERVICE_PORT"] = brokerPort(d.origin())
-	at(b, "healthcheck")["test"] = []any{"CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/readyz || exit 1"}
+	at(b, "healthcheck")["test"] = []any{"CMD", "/database-broker", "healthcheck"}
 	l := at(at(b, "deploy"), "labels")
 	l[label+"enforced"] = "token"
 	l[label+"deployment"] = d.identity

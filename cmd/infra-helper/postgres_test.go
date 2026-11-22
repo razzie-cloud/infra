@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -174,6 +175,40 @@ func TestPostgresUpgradeAllowsNewerDestinationMinor(t *testing.T) {
 	equal(t, postgresReplicas(f.state, "caddy-docker-proxy"), 1)
 }
 
+func TestPostgresUpgradeTo19WithCustomImage(t *testing.T) {
+	for _, scenario := range []string{"success", "wrong_upgrader_major", "wrong_cluster_major"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := newPostgresFixture(t)
+			f.env["POSTGRES_IMAGE_TAG"] = "19-alpine"
+			f.env["POSTGRES_UPGRADE_IMAGE"] = "ghcr.io/razzie-cloud/pgautoupgrade:19-alpine"
+			f.state["target_major"] = 19
+			if scenario != "success" {
+				f.state[scenario] = true
+			}
+			f.execute(scenario == "success", "--postgres-upgrade")
+			wantReplicas := 1
+			if scenario == "wrong_cluster_major" {
+				wantReplicas = 0
+			}
+			equal(t, postgresReplicas(f.state, "postgres"), wantReplicas)
+			equal(t, postgresReplicas(f.state, "caddy-docker-proxy"), wantReplicas)
+			for _, command := range arr(f.state["commands"]) {
+				a := arr(command)
+				if len(a) > 1 && a[0] == "service" && a[1] == "create" {
+					joined := strings.Join(anyStrings(a), " ")
+					if !strings.Contains(joined, "PGDATA=/var/lib/postgresql/19/docker") {
+						t.Fatal("wrong data directory", a)
+					}
+					equal(t, a[len(a)-1], "ghcr.io/razzie-cloud/pgautoupgrade@sha256:"+strings.Repeat("a", 64))
+				}
+				if scenario == "wrong_upgrader_major" && len(a) > 1 && a[0] == "service" && (a[1] == "scale" || a[1] == "update" || a[1] == "create") {
+					t.Fatal("service changed before version validation", a)
+				}
+			}
+		})
+	}
+}
+
 func TestPostgresUpgradeRetainsLockWhenHelperRemovalFails(t *testing.T) {
 	f := newPostgresFixture(t)
 	f.state["keep_upgrade_helper"] = true
@@ -195,13 +230,15 @@ func TestPostgresUpgradeWaitsForShutdown(t *testing.T) {
 }
 
 func TestPostgresUpgradeRejectsConfigurationBeforeDowntime(t *testing.T) {
-	for _, scenario := range []string{"bad_tag", "bad_mount", "lock_held", "wrong_volume", "wrong_secret", "extra_replica", "unfinished_rollout"} {
+	for _, scenario := range []string{"bad_tag", "bad_upgrade_image", "bad_mount", "lock_held", "wrong_volume", "wrong_secret", "extra_replica", "unfinished_rollout"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := newPostgresFixture(t)
 			c := obj(obj(obj(obj(f.state["service"])["custom-stack_postgres"])["Spec"])["TaskTemplate"])
 			switch scenario {
 			case "bad_tag":
 				f.env["POSTGRES_IMAGE_TAG"] = "latest"
+			case "bad_upgrade_image":
+				f.env["POSTGRES_UPGRADE_IMAGE"] = "--help"
 			case "bad_mount":
 				f.env["POSTGRES_VOLUME_TARGET"] = postgresParent + "/data"
 			case "lock_held":
@@ -328,17 +365,26 @@ func fakePostgresDocker(s object, a []string, output func(any, int) int) (int, b
 	case a[0] == "run":
 		switch option("--entrypoint") {
 		case "postgres":
+			major := 18
+			if s["target_major"] != nil {
+				major = intValue(s["target_major"])
+			}
 			if s["wrong_image_version"] == true {
-				return result("postgres (PostgreSQL) 19.0", 0)
+				return result(fmt.Sprintf("postgres (PostgreSQL) %d.0", major+1), 0)
 			}
-			if s["newer_upgrader"] == true && strings.Contains(strings.Join(a, " "), "sha256:pgautoupgrade/") {
-				return result("postgres (PostgreSQL) 18.2", 0)
+			isUpgrader := strings.Contains(strings.Join(a, " "), "pgautoupgrade")
+			if s["wrong_upgrader_major"] == true && isUpgrader {
+				return result("postgres (PostgreSQL) 18.1", 0)
 			}
-			if s["older_destination_binary"] == true && strings.Contains(strings.Join(a, " "), "sha256:pgautoupgrade/") {
-				return result("postgres (PostgreSQL) 18.0", 0)
+			minor := 1
+			if s["newer_upgrader"] == true && isUpgrader {
+				minor = 2
 			}
-			return result("postgres (PostgreSQL) 18.1", 0)
-		case "/usr/local-pg17/bin/postgres":
+			if s["older_destination_binary"] == true && isUpgrader {
+				minor = 0
+			}
+			return result(fmt.Sprintf("postgres (PostgreSQL) %d.%d", major, minor), 0)
+		case "/bin/sh":
 			if s["older_source_binary"] == true {
 				return result("postgres (PostgreSQL) 17.1", 0)
 			}
@@ -419,6 +465,9 @@ func fakePostgresDocker(s object, a []string, output func(any, int) int) (int, b
 		at(s, "service")[name] = object{"ID": name, "helper": true, "Spec": object{"Labels": ls}}
 		if s["no_upgrade"] != true {
 			s["data_version"] = "18"
+			if s["target_major"] != nil && s["wrong_cluster_major"] != true {
+				s["data_version"] = str(s["target_major"])
+			}
 		}
 		if s["interrupted_upgrade"] == true {
 			code := output(name, 0)

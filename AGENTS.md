@@ -37,6 +37,9 @@
   requires manual recovery. If the upgrade helper cannot be removed, retain
   the lock. Keep POSTGRES_VOLUME_TARGET synchronized with the chosen image in
   the operator environment; the default preserves the original mount.
+  POSTGRES_UPGRADE_IMAGE optionally selects a full migration image reference;
+  retain source/destination binary version checks and repository digest pinning
+  for custom registries and derive the versioned data directory from the target.
   Run the isolated PostgreSQL helper tests when changing this lifecycle.
 - The separate `razzie-cloud/landing` repository owns the homepage image. Build and publish
   `ghcr.io/razzie-cloud/landing` before selecting `LANDING_IMAGE_TAG` in `.env`;

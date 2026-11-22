@@ -23,6 +23,7 @@ type postgresUpgrade struct {
 	oldImage, oldContainerImage, oldMount   string
 	image, upgradeImage, archive, directory string
 	secret                                  object
+	major                                   int
 	caddyReplicas                           int
 	postgresStopped, caddyStopped, modified bool
 }
@@ -59,28 +60,29 @@ func (d *deployment) upgradePostgres() {
 	u.backup()
 
 	d.announce("upgrade PostgreSQL volume")
+	dataDir := fmt.Sprintf("%s/%d/docker", postgresParent, u.major)
 	// From this point even an interrupted create may have started modifying data.
 	u.modified = true
 	d.helper = resourceName(d.stack + "-postgres-upgrade-" + d.runID)
 	d.helperKind = "postgres-upgrade"
-	a := []string{"service", "create", "--detach=true", "--name", d.helper, "--constraint", "node.id==" + u.node, "--restart-condition", "none", "--no-healthcheck", "--log-driver", "none",
+	a := []string{"service", "create", "--detach=true", "--with-registry-auth", "--name", d.helper, "--constraint", "node.id==" + u.node, "--restart-condition", "none", "--no-healthcheck", "--log-driver", "none",
 		"--mount", "type=volume,source=" + u.volume + ",target=" + postgresParent,
 		"--secret", "source=" + str(u.secret["SecretName"]) + ",target=postgres_password,mode=0400",
 		"--env", "PGAUTO_ONESHOT=yes", "--env", "POSTGRES_USER=" + u.user, "--env", "POSTGRES_DB=" + u.db,
-		"--env", "POSTGRES_PASSWORD_FILE=/run/secrets/postgres_password", "--env", "PGDATA=" + postgresParent + "/18/docker"}
+		"--env", "POSTGRES_PASSWORD_FILE=/run/secrets/postgres_password", "--env", "PGDATA=" + dataDir}
 	a = append(a, labelArgs(extend(d.owner, object{"kind": d.helperKind, "run": d.runID}))...)
 	d.docker.call(append(a, u.upgradeImage)...)
 	u.waitUpgrade()
 	d.removeHelper()
-	version := d.docker.call("run", "--rm", "--network", "none", "--mount", "type=volume,source="+u.volume+",target=/backup,readonly", "--entrypoint", "cat", u.image, "/backup/18/docker/PG_VERSION")
-	if strings.TrimSpace(string(version)) != "18" {
-		fail("Upgrader did not produce a PostgreSQL 18 cluster")
+	version := d.docker.call("run", "--rm", "--network", "none", "--mount", "type=volume,source="+u.volume+",target=/backup,readonly", "--entrypoint", "cat", u.image, fmt.Sprintf("/backup/%d/docker/PG_VERSION", u.major))
+	if strings.TrimSpace(string(version)) != strconv.Itoa(u.major) {
+		fail("Upgrader did not produce the selected PostgreSQL major version")
 	}
 
 	d.announce("start upgraded PostgreSQL")
 	d.docker.call("service", "update", "--detach=true", "--image", u.image, "--env-rm", "PGDATA", "--mount-rm", u.oldMount, "--mount-add", "type=volume,source="+u.volume+",target="+postgresParent, "--replicas", "0", u.service)
 	u.scale(u.service, 1)
-	u.waitSQL(18)
+	u.waitSQL(u.major)
 	d.announce("restore Caddy")
 	u.scale(u.caddy, u.caddyReplicas)
 	u.postgresStopped, u.caddyStopped = false, false
@@ -92,8 +94,14 @@ func (u *postgresUpgrade) preflight() {
 	d := u.d
 	d.announce("PostgreSQL upgrade preflight")
 	tag := d.env["POSTGRES_IMAGE_TAG"]
-	if !regexp.MustCompile(`^18(?:\.[0-9]+)?-alpine(?:[0-9]+\.[0-9]+)?$`).MatchString(tag) {
-		fail("This target supports upgrading the standard Alpine PostgreSQL 17 volume to an explicit PostgreSQL 18 Alpine tag")
+	match := regexp.MustCompile(`^(18|19)(?:\.[0-9]+)?-alpine(?:[0-9]+\.[0-9]+)?$`).FindStringSubmatch(tag)
+	if match == nil {
+		fail("This target supports upgrading the standard Alpine PostgreSQL 17 volume to an explicit PostgreSQL 18 or 19 Alpine tag")
+	}
+	u.major = intValue(match[1])
+	upgrader := fallback(d.env, "POSTGRES_UPGRADE_IMAGE", "pgautoupgrade/pgautoupgrade:"+tag)
+	if !regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]*$`).MatchString(upgrader) {
+		fail("POSTGRES_UPGRADE_IMAGE must be a container image reference")
 	}
 	if d.env["POSTGRES_VOLUME_TARGET"] != postgresParent {
 		fail("Set POSTGRES_VOLUME_TARGET=/var/lib/postgresql alongside the destination POSTGRES_IMAGE_TAG before upgrading")
@@ -186,7 +194,7 @@ func (u *postgresUpgrade) preflight() {
 		fail("Only a standard local PostgreSQL volume is supported")
 	}
 	destinationVersion := 0
-	for _, name := range []string{"postgres:" + tag, "pgautoupgrade/pgautoupgrade:" + tag} {
+	for index, name := range []string{"postgres:" + tag, upgrader} {
 		d.docker.run(nil, false, d.timeout, "image", "pull", name)
 		i := d.docker.inspect("image", name)
 		image := str(i["Id"])
@@ -194,30 +202,33 @@ func (u *postgresUpgrade) preflight() {
 			fail("Cannot determine pulled image identity")
 		}
 		actual := postgresBinaryVersion(d.docker.call("run", "--rm", "--network", "none", "--entrypoint", "postgres", image, "--version"))
-		if actual/10000 != 18 {
-			fail("Selected image does not contain PostgreSQL 18")
+		if actual/10000 != u.major {
+			fail("Selected image does not contain the requested PostgreSQL major version")
 		}
-		if strings.HasPrefix(name, "postgres:") {
+		// Repository digests must belong to the requested repository, including custom registries.
+		repository, _, _ := strings.Cut(name, "@")
+		if colon := strings.LastIndex(repository, ":"); colon > strings.LastIndex(repository, "/") {
+			repository = repository[:colon]
+		}
+		pinned := ""
+		for _, ref := range arr(i["RepoDigests"]) {
+			if strings.HasPrefix(str(ref), repository+"@sha256:") {
+				pinned = str(ref)
+			}
+		}
+		if index == 0 {
 			destinationVersion = actual
 			// Service updates need a registry digest, not a node-local image ID.
-			for _, ref := range arr(i["RepoDigests"]) {
-				if strings.HasPrefix(str(ref), "postgres@sha256:") {
-					u.image = str(ref)
-				}
-			}
+			u.image = pinned
 		} else {
 			if actual > destinationVersion {
 				fail(fmt.Sprintf("Upgrader PostgreSQL %d.%d is newer than final destination %d.%d; select a destination at least as recent as the upgrader", actual/10000, actual%10000, destinationVersion/10000, destinationVersion%10000))
 			}
-			old := postgresBinaryVersion(d.docker.call("run", "--rm", "--network", "none", "--entrypoint", "/usr/local-pg17/bin/postgres", image, "--version"))
+			old := postgresBinaryVersion(d.docker.call("run", "--rm", "--network", "none", "--entrypoint", "/bin/sh", image, "-ec", `for binary in /usr/libexec/postgresql17/postgres /usr/local-pg17/bin/postgres; do if [ -x "$binary" ]; then exec "$binary" --version; fi; done; exit 1`))
 			if old/10000 != 17 || old < v {
 				fail(fmt.Sprintf("Upgrader source binary %d.%d is older than running PostgreSQL %d.%d; use an updated upgrader image", old/10000, old%10000, v/10000, v%10000))
 			}
-			for _, ref := range arr(i["RepoDigests"]) {
-				if strings.HasPrefix(str(ref), "pgautoupgrade/pgautoupgrade@sha256:") {
-					u.upgradeImage = str(ref)
-				}
-			}
+			u.upgradeImage = pinned
 		}
 	}
 	if u.image == "" || u.upgradeImage == "" {
@@ -230,7 +241,7 @@ func (u *postgresUpgrade) preflight() {
 	u.directory, err = filepath.Abs(u.directory)
 	must(err)
 	u.archive = filepath.Join(u.directory, "postgres.tar.gz")
-	metadata := object{"docker_context": d.docker.context, "stack": d.stack, "node": u.node, "volume": u.volume, "original_image": u.oldImage, "original_container_image": u.oldContainerImage, "original_mount": u.oldMount, "postgres_replicas": 1, "caddy_replicas": u.caddyReplicas, "destination_tag": tag, "destination_image": u.image, "upgrade_image": u.upgradeImage}
+	metadata := object{"docker_context": d.docker.context, "stack": d.stack, "node": u.node, "volume": u.volume, "original_image": u.oldImage, "original_container_image": u.oldContainerImage, "original_mount": u.oldMount, "postgres_replicas": 1, "caddy_replicas": u.caddyReplicas, "destination_tag": tag, "destination_major": u.major, "destination_image": u.image, "upgrade_image": u.upgradeImage}
 	writeNew(filepath.Join(u.directory, "recovery.json"), append(encode(metadata), '\n'), 0600)
 	fmt.Println("Cold backup destination: " + u.archive)
 }

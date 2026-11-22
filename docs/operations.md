@@ -77,25 +77,29 @@ credentials and crypt passwords there; object data stays in S3.
 ## PostgreSQL major upgrade
 
 `make postgres-upgrade` supports the standard local-volume Alpine PostgreSQL
-17 to 18 migration. It requires one PostgreSQL replica on the sole Swarm manager,
+17 to 18 or 19 migration. It requires one PostgreSQL replica on the sole Swarm manager,
 with `DOCKER_CONTEXT` reaching that manager directly. Worker nodes are allowed.
 Custom commands, external WAL/tablespaces, nonlocal volumes, and other version or
 distribution migrations need a manual procedure. It does not change the local
 development Compose stack.
 
-Choose tags available in **both** `postgres` and `pgautoupgrade/pgautoupgrade`.
+Choose a destination tag available in `postgres`. By default the migration uses
+`pgautoupgrade/pgautoupgrade` with the same tag; `POSTGRES_UPGRADE_IMAGE` accepts a
+full custom image reference, including a registry digest.
 The helper checks the actual binaries: the official destination minor version
-must be at least as recent as the upgrader's PostgreSQL 18 binary. Starting a
-newer PostgreSQL 18 minor release after migration is supported. Its bundled
+must be at least as recent as the upgrader's binary of that same major. Starting a
+newer destination minor release after migration is supported. Its bundled
 PostgreSQL 17 binary must also be at least as recent as the running server, so
 the upgrade never reads existing data with an older source binary. Identical
 tag names can contain different releases. An incompatible upgrader is rejected
 before any service stops; wait for an updated image rather than downgrading
-existing database files.
+existing database files. Both upstream and Alpine package source-binary layouts
+are supported, and both image references are pinned to their pulled registry digests.
 Save the destination settings in your selected ignored `.env` first:
 
 ```dotenv
-POSTGRES_IMAGE_TAG=18-alpine
+POSTGRES_IMAGE_TAG=19-alpine
+POSTGRES_UPGRADE_IMAGE=ghcr.io/razzie-cloud/pgautoupgrade:19-alpine
 POSTGRES_VOLUME_TARGET=/var/lib/postgresql
 POSTGRES_BACKUP_DIR=./backups
 POSTGRES_UPGRADE_TIMEOUT=1800
@@ -131,7 +135,7 @@ The upgrade then:
 3. Runs a temporary `pgautoupgrade` service on the volume node using the existing
    password secret and `PGAUTO_ONESHOT=yes`, without network attachments or public
    ports. Default reindexing remains enabled. It checks successful task exit and
-   the new `18/docker/PG_VERSION` before proceeding.
+   the new `<major>/docker/PG_VERSION` before proceeding.
 4. Updates only the stopped PostgreSQL service to the selected official image
    digest and mount, starts it, and checks SQL connectivity and server major
    version. Finally it restores Caddy's original replica count and waits for
@@ -191,11 +195,25 @@ the downloaded archive into a separate PostgreSQL 17 volume and compares it too.
 The parent daemon's Swarm settings and existing services are unchanged; the
 nested daemon and its volumes are removed on exit. Private evidence stays in the
 printed temporary directory. Fixture-only upgrader logs are captured for diagnosis.
+The nested daemon has no external network interfaces. Registry pulls use the
+local outer daemon, and real images, including their IDs and digests, are
+transferred into the fixture. Test services share only the nested daemon's
+private network namespace; no Docker responses are mocked. This also works
+when the machine's kernel cannot create Docker bridge veth interfaces.
 
 The default source tag is deliberately pinned to an older minor release to
 exercise compatibility with the upgrader's bundled source binary; the database is
 created fresh, never downgraded. `PGE2E_SOURCE_TAG` and `PGE2E_TARGET_TAG` select
-other published fixture images. For a known incompatible image pair, setting
+other published fixture images; `PGE2E_UPGRADE_IMAGE` selects the migration image.
+To test the custom PostgreSQL 17.12 to 19 upgrade:
+
+```sh
+PGE2E_SOURCE_TAG=17.12-alpine PGE2E_TARGET_TAG=19-alpine \
+PGE2E_UPGRADE_IMAGE=ghcr.io/razzie-cloud/pgautoupgrade:19-alpine \
+bash scripts/test-postgres-upgrade.sh
+```
+
+For a known incompatible image pair, setting
 `PGE2E_EXPECT_PREFLIGHT_FAILURE=yes` instead verifies refusal with both services
 still running and all original data unchanged. This test is opt-in and pulls
 images; it is separate from the ordinary fake-Docker Go suite.

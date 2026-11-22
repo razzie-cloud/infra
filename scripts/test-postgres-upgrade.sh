@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Opt-in integration test: a privileged, disposable nested Swarm on the local default daemon.
+# Opt-in integration test: a privileged, network-isolated nested Swarm on the local default daemon.
 # Fixture data and private evidence remain in /tmp; the nested daemon and volumes are removed.
 set -euo pipefail
 umask 077
 infra_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source_tag=${PGE2E_SOURCE_TAG:-17.11-alpine}
 target_tag=${PGE2E_TARGET_TAG:-18-alpine}
+upgrade_image=${PGE2E_UPGRADE_IMAGE:-pgautoupgrade/pgautoupgrade:$target_tag}
 fixture=$(mktemp -d /tmp/razcloud-postgres-e2e.XXXXXXXX)
 name=razcloud-postgres-e2e-${fixture##*.}
 outer() { env -u DOCKER_CONTEXT -u DOCKER_HOST docker --context default "$@"; }
@@ -13,26 +14,36 @@ cleanup() { outer container rm --force --volumes "$name" >/dev/null 2>&1 || true
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 printf 'Fixture directory: %s\n' "$fixture"
-outer run --privileged --detach --name "$name" -e DOCKER_TLS_CERTDIR= -p 127.0.0.1::2375 docker:29-dind --storage-driver=overlay2 >/dev/null
-export PGE2E_DOCKER_HOST=tcp://$(outer port "$name" 2375/tcp)
+# Keep Docker's containerd image store so save/load retains registry digests.
+outer run --privileged --detach --network none --name "$name" -e DOCKER_TLS_CERTDIR= docker:29-dind --bridge=none --iptables=false --ip6tables=false --ip-forward=false --ip-masq=false >/dev/null
+export PGE2E_DIND_NAME="$name"
 export PGE2E_LOG_DIR="$fixture"
 cat > "$fixture/docker" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "$1" == --context && "$2" == postgres-e2e ]]
 shift 2
+outer() { env -u DOCKER_CONTEXT -u DOCKER_HOST docker --context default "$@"; }
+inner() { outer exec -i "$PGE2E_DIND_NAME" docker "$@"; }
+# Relay real registry pulls into the isolated daemon; save/load preserves image IDs and digests.
+if [[ "$1" == image && "$2" == pull ]]; then
+  outer image pull "$3"
+  outer image save "$3" | inner image load
+  exit 0
+fi
 # Capture fixture-only upgrader diagnostics; no control-plane or data responses are mocked.
 if [[ "$1" == service && "$2" == create ]]; then
-  args=("$@")
+  # This is the nested daemon's private network namespace, not the machine's host network.
+  args=(service create --network host "${@:3}")
   for ((j=0; j<${#args[@]}-1; j++)); do
     if [[ "${args[j]}" == --log-driver ]]; then args[j+1]=json-file; fi
   done
   set -- "${args[@]}"
 fi
 if [[ "$1" == service && "$2" == rm ]]; then
-  env -u DOCKER_CONTEXT -u DOCKER_HOST docker --host "$PGE2E_DOCKER_HOST" service logs "$3" > "$PGE2E_LOG_DIR/upgrader-debug.log" 2>&1 || true
+  inner service logs "$3" > "$PGE2E_LOG_DIR/upgrader-debug.log" 2>&1 || true
 fi
-exec env -u DOCKER_CONTEXT -u DOCKER_HOST docker --host "$PGE2E_DOCKER_HOST" "$@"
+exec env -u DOCKER_CONTEXT -u DOCKER_HOST docker --context default exec -i "$PGE2E_DIND_NAME" docker "$@"
 SH
 chmod 700 "$fixture/docker"
 inner() { "$fixture/docker" --context postgres-e2e "$@"; }
@@ -42,8 +53,9 @@ for ((i=0; i<90; i++)); do
   sleep 1
 done
 if [[ "$ready" != true ]]; then outer logs "$name"; exit 1; fi
-inner swarm init --advertise-addr eth0 >/dev/null
-for image in "postgres:$source_tag" "postgres:$target_tag" "pgautoupgrade/pgautoupgrade:$target_tag" caddy:2-alpine; do
+outer exec "$name" ip address add 192.0.2.1/32 dev lo
+inner swarm init --advertise-addr 192.0.2.1 >/dev/null
+for image in "postgres:$source_tag" "postgres:$target_tag" "$upgrade_image" caddy:2-alpine; do
   printf 'Pulling fixture image %s\n' "$image"
   inner image pull "$image" > "$fixture/${image//\//_}.pull.log" 2>&1
 done
@@ -122,6 +134,7 @@ DOCKER_CONTEXT=postgres-e2e
 DOCKER_CLI=$fixture/docker
 STACK_NAME=pge2e
 POSTGRES_IMAGE_TAG=$target_tag
+POSTGRES_UPGRADE_IMAGE=$upgrade_image
 POSTGRES_VOLUME_TARGET=/var/lib/postgresql
 POSTGRES_BACKUP_DIR=$fixture/backups
 POSTGRES_UPGRADE_TIMEOUT=300
@@ -167,7 +180,7 @@ archives=("$fixture"/backups/*/postgres.tar.gz)
 [[ ${#archives[@]} == 1 && -f "${archives[0]}" ]]
 inner volume create pge2e-restored >/dev/null
 inner run --rm -i --network none --mount type=volume,source=pge2e-restored,target=/restore --entrypoint tar "postgres:$source_tag" -xzpf - -C /restore < "${archives[0]}"
-restore=$(inner run --detach --name pge2e-restore --network none --mount type=volume,source=pge2e-restored,target=/var/lib/postgresql/data --env POSTGRES_USER=razcloud "postgres:$source_tag")
+restore=$(inner run --detach --name pge2e-restore --network none --mount type=volume,source=pge2e-restored,target=/var/lib/postgresql/data --env POSTGRES_USER=razcloud --env PGPORT=55432 "postgres:$source_tag" postgres -p 55432)
 wait_sql "$restore"
 fingerprint "$restore" > "$fixture/restored.txt"
 diff -u "$fixture/before.txt" "$fixture/restored.txt"

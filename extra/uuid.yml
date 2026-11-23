@@ -1,0 +1,16 @@
+services:
+  uuid-server:
+    image: ghcr.io/razzie/uuid-server:${UUID_SERVER_IMAGE_TAG:-v1.1}
+    networks:
+      - web
+    deploy:
+      labels:
+        caddy: uuid.${DOMAIN:-razzie.cloud}
+        caddy.reverse_proxy: "{{upstreams 8080}}"
+      restart_policy:
+        condition: on-failure
+
+networks:
+  web:
+    external: true
+    name: ${STACK_NAME:-razzie-cloud}_web

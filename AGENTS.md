@@ -14,9 +14,11 @@
 
 ## Stack invariants
 
-- `docker-stack.yml` includes all services; no files overlay is needed. Platform
-  and third-party image tags are required environment variables. The inactive
-  RazChess, UUID, GeoIP, and 0x40hues apps use fixed stack defaults with optional overrides;
+- `docker-stack.yml` includes core services. Extra apps live in individual
+  `extra/*.yml`/`extra/*.yaml` files, discovered by `make config-extra` and
+  `make deploy-extra`. Both use the same stack without pruning. Platform
+  and third-party image tags are required environment variables. The extra
+  RazChess, UUID, GeoIP, and 0x40hues apps use fixed extra YAML defaults with optional overrides;
   `make latest-tags` must not query their remotes or replace those overrides.
   Keep variable names synchronized with `.env.example` and the Makefile exports.
   Store other release selections in ignored `.env`; keep other current versions
@@ -64,9 +66,11 @@
   availability limits. Do not impose distinct-node placement on single-node installations.
 - RazChess, UUID, GeoIP, and 0x40hues retain public routes without forward auth. RazChess
   stays at one replica because active sessions live in memory. RazChess and
-  GeoIP use `--redis-from` with separate broker-managed Valkey instances; their
-  Alpine entrypoints wait for broker `/readyz` before one-time discovery. Keep
-  credentials out of arguments and environment files. UUID and 0x40hues need no database.
+  GeoIP receive separate broker-managed Valkey URIs as environment variables
+  from deploy-extra, with shell entrypoints passing the upstream --redis flag.
+  These database credentials are deliberately inspectable in service environments;
+  broker tokens and master keys must remain confined to Swarm secrets and helpers.
+  UUID and 0x40hues need no database. Preserve external core network references.
   The default RazChess loader uses `SCAN`, compatible with restricted Valkey
   ACLs. Older `KEYS` loaders cannot restore sessions. Preserve restricted ACLs.
   See `docs/operations.md#razchess-uuid-and-geoip`.
@@ -194,8 +198,14 @@ existing inputs and refuses implicit key rotation or missing-secret replacement.
 Keep CA keys under ignored pki/ with owner-only permissions; server keys pass
 directly to Swarm stdin. Test setup with the PKI tests in cmd/infra-helper/pki_test.go and real OpenSSL.
 Use the deployment tests in cmd/infra-helper/deploy_test.go with its isolated fake Docker; never validate by deploying.
-Legacy app adapter layers are built by Dockerfile.broker-app; /broker-start bypasses
-unsafe upstream discovery while retaining their binaries and other arguments.
+Extra apps use their upstream images directly. Broker environment declarations
+use container labels `io.razzie.broker.env.<VAR>: adapter/instance?client=client`;
+the helper consumes them before deployment. Fetches run in a temporary manager
+curl helper on internal, with existing scoped tokens, verified CA trust, bounded
+responses and no redirects. Require the deployed policy to match local policy;
+update policy/tokens through core deployment first. Fetch failures must leave app
+service specs untouched. `config-extra` stays offline with placeholder URI values.
+See docs/operations.md#extra-apps and cmd/infra-helper/extra_test.go.
 
 One landing service uses `PAGE_MODE=both`, `ACCESS_GATEWAY_URL` and a shared
 app-list Docker config to serve the public apex and authenticated `home.<DOMAIN>`

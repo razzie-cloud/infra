@@ -90,7 +90,7 @@ func labels(o object) object { return obj(obj(o["Spec"])["Labels"]) }
 
 const label = "io.razzie.broker."
 
-var apps = object{"access_gateway": "access-gateway", "files": "files", "notes": "notes", "razchess": "razchess", "geoip_server": "geoip-server"}
+var apps = object{"access_gateway": "access-gateway", "files": "files", "notes": "notes"}
 
 func extend(m object, more object) object {
 	n := clone(m)
@@ -256,6 +256,10 @@ func (d *deployment) cleanup() {
 }
 func run(ctx context.Context, args []string) (code int) {
 	var d *deployment
+	extra := len(args) > 0 && args[0] == "--extra"
+	if extra {
+		args = args[1:]
+	}
 	pki := len(args) == 1 && args[0] == "--pki"
 	postgres := len(args) == 1 && args[0] == "--postgres-upgrade"
 	defer func() {
@@ -282,11 +286,13 @@ func run(ctx context.Context, args []string) (code int) {
 			}
 		}
 	}()
-	if len(args) > 1 || (len(args) == 1 && args[0] != "--check" && !pki && !postgres) {
-		fail("Usage: go run ./cmd/infra-helper [--check|--pki|--postgres-upgrade]")
+	if len(args) > 1 || (len(args) == 1 && args[0] != "--check" && !pki && !postgres) || (extra && (pki || postgres)) {
+		fail("Usage: go run ./cmd/infra-helper [--extra [--check]|--check|--pki|--postgres-upgrade]")
 	}
 	d = newDeployment(ctx)
-	if postgres {
+	if extra {
+		d.executeExtra(len(args) == 1)
+	} else if postgres {
 		d.upgradePostgres()
 	} else if pki {
 		d.preparePKI()

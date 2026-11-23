@@ -2,8 +2,9 @@
 
 Deploy the Razzie Cloud platform with Docker Swarm and Caddy-managed HTTPS. The stack
 includes access-gateway for passkey sign-in, database-broker for provisioning,
-Files for S3 storage, Notes for Markdown and search, public RazChess, UUID, GeoIP and 0x40hues apps, PostgreSQL, Valkey,
-administrator-only Dozzle logs, and a whoami demo. Optional
+Files for S3 storage, Notes for Markdown and search, PostgreSQL, Valkey,
+administrator-only Dozzle logs, and a whoami demo. Public RazChess, UUID, GeoIP and
+0x40hues definitions live separately in `extra/`. Optional
 [NixOS configuration](nixos/README.md) prepares the host.
 
 To explore the platform on your own machine first, use the
@@ -31,7 +32,7 @@ image selections in this ignored file. In the parent checkout, `make latest-tags
 selects stable tags for the gateway, broker, Files, Notes and landing, including
 `LANDING_IMAGE_TAG`. Confirm their images are published before deploying. See the
 landing [build instructions](https://github.com/razzie-cloud/landing#releases).
-RazChess, UUID, GeoIP and 0x40hues use fixed defaults from the stack; their
+RazChess, UUID, GeoIP and 0x40hues use fixed defaults in `extra/*.yml`; their
 image tag variables in `.env.example` allow explicit overrides and are left
 unchanged by `make latest-tags`.
 
@@ -61,15 +62,25 @@ Run from this directory:
 
 ```sh
 make config   # Validate configuration without deploying
-make deploy   # Prepare scoped secrets, validate TLS and roll out the stack
+make deploy   # Prepare scoped secrets, validate TLS and roll out the core stack
+make config-extra  # Validate all extra app YAMLs offline
+make deploy-extra  # Fetch broker connection strings and deploy extra apps
 ```
+
+The extra target discovers every `extra/*.yml` and `extra/*.yaml` file. Deploy the
+core first: extras reuse its private networks, broker policy and scoped tokens.
+They retain their existing service names in the same stack. Neither target prunes
+services or updates services belonging to the other target. Moving existing apps
+requires no removal or data migration; run `make deploy-extra` to update them.
+See [extra app configuration](docs/operations.md#extra-apps) for Redis/PostgreSQL
+environment bindings and adding another app. No adapter images are needed.
 
 For a brand new deployment, `make broker-pki` prepares a dedicated internal CA,
 broker certificate and Swarm TLS secret (Go 1.27 required). It
 reuses existing inputs without rotating them; keep the ignored CA private key
 secure for renewal. An existing operator PKI can also supply these inputs.
-Before secure deployment, prepare the PKI and publish the two legacy-app
-adapter images described in [scoped broker deployment](docs/broker-authentication.md).
+Before secure deployment, prepare the PKI described in
+[scoped broker deployment](docs/broker-authentication.md).
 Token mode is the default. `make deploy` prepares Swarm-only keys and per-app tokens,
 performs staged migration for an existing tokenless stack, and checks convergence.
 The guide covers explicit none mode, rotation, revocation and recovery.

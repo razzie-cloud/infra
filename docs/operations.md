@@ -7,7 +7,7 @@ See the [README](../README.md) for prerequisites and first deployment, and
 
 Copy `.env.example` to `.env` and set the five platform service image tags to
 published releases. The example contains third-party image tags and operator defaults;
-RazChess, UUID, GeoIP and 0x40hues have fixed defaults with optional image tag overrides.
+RazChess, UUID, GeoIP and 0x40hues live in `extra/`, with fixed defaults and optional image tag overrides.
 Other image tags must be supplied explicitly. Keep platform release selections
 in the ignored `.env` rather than updating stack files or documentation for each release.
 Set `LANDING_IMAGE_TAG` to a published `ghcr.io/razzie-cloud/landing` image built
@@ -218,6 +218,66 @@ For a known incompatible image pair, setting
 still running and all original data unchanged. This test is opt-in and pulls
 images; it is separate from the ordinary fake-Docker Go suite.
 
+## Extra apps
+
+`make config-extra` validates all `extra/*.yml` and `extra/*.yaml` files without
+contacting the daemon or broker. `make deploy-extra` discovers the same files,
+pulls their images, obtains database credentials, and deploys only those services.
+Both targets also work from the parent checkout with `INFRA_ENV_FILE`; infra uses
+`ENV_FILE`. Domain, image and Docker context overrides work as for core deployment.
+
+Run `make deploy` first. Extras use external references to the core stack's
+`<STACK_NAME>_web` and `<STACK_NAME>_internal` networks and keep their existing
+service names. Core and extra deployments share the deployment lock, never prune,
+and leave each other's service specs unchanged. Removed YAML files do not remove
+running services; remove obsolete services explicitly after reviewing them.
+
+Declare broker bindings as service container labels (not `deploy.labels`):
+
+```yaml
+services:
+  example:
+    image: your-published-image
+    labels:
+      io.razzie.broker.env.REDIS_URI: valkey/example?client=example
+      io.razzie.broker.env.DATABASE_URL: postgres/example?client=example
+    networks: [internal, web]
+networks:
+  internal:
+    external: true
+    name: ${STACK_NAME:-razzie-cloud}_internal
+  web:
+    external: true
+    name: ${STACK_NAME:-razzie-cloud}_web
+```
+
+Each label maps an environment variable to `adapter/instance?client=client_id`.
+Supported adapters are `postgres`, `valkey`, `redis` and `dragonfly`; Redis aliases
+Dragonfly, while this installation uses Valkey. Use lowercase letters, digits
+and underscores for instance names (up to 128 characters). Do not also define the
+target variable in `environment`. Other environment variables and app arguments
+are preserved. Apps needing a CLI flag can use a quoted shell entrypoint referring
+to `$$REDIS_URI`, as RazChess and GeoIP do. Compose interpolation requires `$$`.
+
+In token mode add matching exact grants for each client in `broker-clients.yml`,
+then run `make deploy` to publish policy and prepare tokens before `make deploy-extra`.
+Extra deployment requires the selected policy to match the deployed policy and
+reuses existing token secrets; it never generates master keys or rotates tokens.
+Disabled, missing or unauthorized clients stop extra deployment. Explicit
+`BROKER_AUTH_MODE=none` uses the existing private HTTP broker without token/CA
+resources and refuses an already enforcing broker.
+
+Set `BROKER_FETCH_IMAGE` from `.env.example` to a published curl 8.3+ image with
+`/bin/sleep`. A temporary manager helper mounts only the needed scoped tokens and
+public CA, joins the private internal overlay and fetches bounded URI responses
+with verified TLS and no redirects. All lookups must succeed before apps update.
+Logging is disabled and helper cleanup runs on failure/interruption. Responses
+are validated and injected into service environments, so Docker administrators
+can inspect database credentials. They are not printed or saved in `.env`.
+Restarted tasks keep their injected URIs; use `make deploy-extra` to refresh them.
+This target provisions instances but never deletes databases or copies old data.
+Revoking a broker token does not revoke database credentials already issued.
+
 ## RazChess, UUID and GeoIP
 
 The public services retain their legacy hostnames: `chess.razzie.cloud`,
@@ -225,7 +285,7 @@ The public services retain their legacy hostnames: `chess.razzie.cloud`,
 gateway authentication and are outside `FORWARD_AUTH_ORIGINS`. Only Caddy
 publishes ingress ports. Their images come from `ghcr.io/razzie`; optionally override
 `RAZCHESS_IMAGE_TAG`, `UUID_SERVER_IMAGE_TAG`, and `GEOIP_SERVER_IMAGE_TAG` in `.env`.
-Choose RazChess and GeoIP releases with `--redis-from` support.
+The provided entrypoints translate `REDIS_URI` into the upstream `--redis` flag.
 
 Verify the chosen image tag exists in GHCR before deploying. Git tags and image
 tags can differ; an unpublished image leaves Swarm tasks rejected with
@@ -242,14 +302,11 @@ Repeated failures can rate-limit issuance. Check Caddy logs for the retry time
 and successful issuance after DNS propagation; preserve the existing Caddy data
 volume and let its automatic retries complete.
 
-RazChess and GeoIP join both overlays and discover separate Valkey databases
-through the private broker paths `/v1/instances/valkey/razchess/uri` and
-`/v1/instances/valkey/geoip_server/uri`. UUID only joins `web` and needs no database.
-Each app receives its own derived Swarm token, with exact policy grants.
-The adapter image keeps the upstream application layers and adds /broker-start,
-which uses bounded verified-TLS discovery and checks Redis before exec. Failure
-stops startup; it cannot silently select memory through upstream discovery.
-RazChess runs one replica because active game sessions live in memory.
+RazChess and GeoIP join both overlays and receive separate broker-managed Valkey
+connection strings at deployment. UUID only joins `web` and needs no database.
+The apps use upstream images, with no broker tokens or adapters inside them.
+RazChess runs one replica because active game sessions live in memory. A later
+Redis outage can still affect upstream app behavior, including memory fallback.
 
 The default RazChess release enumerates saved sessions with `SCAN` in
 [`LoadSessions`](https://github.com/razzie/razchess/blob/v1.12/pkg/razchess/db.go),
@@ -267,7 +324,7 @@ and DNS records are untouched by configuration changes here.
 0x40hues retains the public `hues.razzie.cloud` hostname, proxying to port 8080
 without gateway authentication. It joins only `web` and needs no database,
 secret, or persistent volume. Its image comes from `ghcr.io/razzie/0x40hues`;
-`HUES_IMAGE_TAG` optionally overrides the fixed stack default. `make latest-tags`
+`HUES_IMAGE_TAG` optionally overrides the fixed extra YAML default. `make latest-tags`
 does not query its remote or change the override.
 
 ## Switching from Dragonfly to Valkey

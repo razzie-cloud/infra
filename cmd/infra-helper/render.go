@@ -8,7 +8,15 @@ import (
 )
 
 func (d *deployment) base() object {
-	doc := obj(decode(d.docker.call("compose", "-f", "docker-stack.yml", "config", "--format", "json")))
+	return d.compose("docker-stack.yml")
+}
+func (d *deployment) compose(files ...string) object {
+	args := []string{"compose"}
+	for _, file := range files {
+		args = append(args, "-f", file)
+	}
+	args = append(args, "config", "--format", "json")
+	doc := obj(decode(d.docker.call(args...)))
 	delete(doc, "name")
 	doc["version"] = "3.9"
 	for _, kind := range []string{"networks", "volumes"} {
@@ -77,9 +85,6 @@ func (d *deployment) render(base object, enforcement string) object {
 	at(b, "environment")["AUTH_MODE"] = enforcement
 	at(at(b, "deploy"), "update_config")["failure_action"] = "pause"
 	if d.mode == "none" {
-		for _, c := range []string{"razchess", "geoip_server"} {
-			d.wrapper(doc, c, "http://database-broker:8080", false)
-		}
 		return doc
 	}
 	policy := d.policy
@@ -125,57 +130,21 @@ func (d *deployment) render(base object, enforcement string) object {
 		}
 		mountSecret(doc, service, "broker_token_"+client, fallback(d.tokens, client, "validation_token_"+client), "broker_token", uid)
 		mountConfig(doc, service, "broker_ca", fallback(d.configs, "ca", "validation_ca"), "/run/configs/broker_ca.pem")
-		if client == "razchess" || client == "geoip_server" {
-			d.wrapper(doc, client, d.origin(), true)
-		} else {
-			e := at(obj(services[service]), "environment")
-			e["BROKER_TOKEN_FILE"] = "/run/secrets/broker_token"
-			e["BROKER_CA_FILE"] = "/run/configs/broker_ca.pem"
-			for _, field := range []string{"POSTGRES_URI_FROM", "REDIS_URI_FROM"} {
-				if v, ok := e[field]; ok {
-					_, path, found := strings.Cut(str(v), "/v1/")
-					if !found {
-						fail("Invalid broker discovery path")
-					}
-					path, _, _ = strings.Cut(path, "?")
-					e[field] = d.origin() + "/v1/" + path + "?client=" + client
+		e := at(obj(services[service]), "environment")
+		e["BROKER_TOKEN_FILE"] = "/run/secrets/broker_token"
+		e["BROKER_CA_FILE"] = "/run/configs/broker_ca.pem"
+		for _, field := range []string{"POSTGRES_URI_FROM", "REDIS_URI_FROM"} {
+			if v, ok := e[field]; ok {
+				_, path, found := strings.Cut(str(v), "/v1/")
+				if !found {
+					fail("Invalid broker discovery path")
 				}
+				path, _, _ = strings.Cut(path, "?")
+				e[field] = d.origin() + "/v1/" + path + "?client=" + client
 			}
 		}
 	}
 	return doc
-}
-func (d *deployment) wrapper(doc object, client, origin string, authenticated bool) {
-	service := str(apps[client])
-	app := obj(obj(doc["services"])[service])
-	variable := "GEOIP_SERVER"
-	if client == "razchess" {
-		variable = "RAZCHESS"
-	}
-	app["image"] = fallback(d.env, variable+"_BROKER_IMAGE", "ghcr.io/razzie-cloud/"+service+"-broker:"+d.env["DATABASE_BROKER_IMAGE_TAG"])
-	path := origin + "/v1/instances/valkey/" + client + "/uri"
-	if authenticated {
-		path += "?client=" + client
-	}
-	args := []any{"--program", "/" + service, "--url", path}
-	if authenticated {
-		args = append(args, "--token-file", "/run/secrets/broker_token", "--ca-file", "/run/configs/broker_ca.pem")
-	}
-	args = append(args, "--")
-	old := arr(app["command"])
-	for i := 0; i < len(old); i++ {
-		v := str(old[i])
-		if v == "--redis-from" || v == "-redis-from" {
-			i++
-			continue
-		}
-		if strings.HasPrefix(v, "--redis-from=") || strings.HasPrefix(v, "-redis-from=") {
-			continue
-		}
-		args = append(args, v)
-	}
-	app["entrypoint"] = []any{"/broker-start"}
-	app["command"] = args
 }
 func stackFile(doc object, fn func(string)) {
 	f, e := os.CreateTemp("", "broker-stack-*.json")

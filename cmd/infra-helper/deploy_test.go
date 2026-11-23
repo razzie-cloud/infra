@@ -42,12 +42,12 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f := &fixture{t: t, dir: dir, statePath: filepath.Join(dir, "state.json"), policyPath: filepath.Join(dir, "policy.json"), env: map[string]string{}}
 	clients := object{}
-	for c := range apps {
+	for c := range extend(apps, object{"razchess": "razchess", "geoip_server": "geoip-server"}) {
 		clients[c] = object{"generation": 1, "accepted_generations": []any{1}, "allow": []any{}}
 	}
 	f.policy = object{"version": 1, "deployment_id": "test-deploy", "key_id": "k1", "accepted_key_ids": []any{"k1"}, "clients": clients}
 	services := object{}
-	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "razchess", "geoip-server", "postgres", "valkey"} {
+	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "postgres", "valkey"} {
 		services[name] = object{"image": "test/" + name + ":selected", "environment": object{}, "deploy": object{"replicas": 1}}
 	}
 	at(obj(services["database-broker"]), "healthcheck")["test"] = []any{"CMD", "/database-broker", "healthcheck"}
@@ -55,7 +55,6 @@ func newFixture(t *testing.T) *fixture {
 		at(obj(services[str(apps[c])]), "environment")["POSTGRES_URI_FROM"] = "http://database-broker:8080/v1/instances/postgres/" + c + "/uri"
 	}
 	at(obj(services["access-gateway"]), "environment")["REDIS_URI_FROM"] = "http://database-broker:8080/v1/instances/valkey/access_gateway/uri"
-	obj(services["razchess"])["command"] = []any{"--redis-from", "http://database-broker/uri", "--session-timeout", "5m"}
 	f.state = object{"base": object{"services": services}, "policy": f.policy, "secret": object{"pki_key": object{"ID": "operator-key", "Spec": object{"Labels": object{}}}}}
 	for _, v := range os.Environ() {
 		k, v, _ := strings.Cut(v, "=")
@@ -171,8 +170,11 @@ func TestRedeployAndPolicyEdits(t *testing.T) {
 	f.execute(true)
 	equal(t, generationCount(f.state), count+1)
 	equal(t, len(f.lengths()), len(lengths)+1)
-	command := arr(obj(obj(f.final()["services"])["razchess"])["command"])
-	equal(t, command[len(command)-3:], []any{"--", "--session-timeout", "5m"})
+	for _, name := range []string{"razchess", "geoip-server", "uuid-server", "0x40hues"} {
+		if obj(f.final()["services"])[name] != nil {
+			t.Fatal("extra app included in core deployment")
+		}
+	}
 	for _, v := range arr(f.state["contexts"]) {
 		equal(t, v, "ssh-custom-manager")
 	}

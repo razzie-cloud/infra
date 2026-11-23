@@ -86,6 +86,9 @@ func (d *deployment) helperStart(image, manager string) string {
 	a = append(a, labelArgs(extend(d.owner, object{"kind": "generator", "run": d.runID}))...)
 	a = append(a, "--secret", "source="+d.keys[key]+",target=master,mode=0400", "--config", "source="+d.configs["policy"]+",target=/policy.yml,mode=0444", "--entrypoint", "/broker-token", image, "hold", "--max-lifetime", "15m")
 	d.docker.call(a...)
+	return d.waitHelper(manager)
+}
+func (d *deployment) waitHelper(manager string) string {
 	end := time.Now().Add(d.timeout)
 	for time.Now().Before(end) {
 		for _, id := range taskIDs(d, d.helper, true) {

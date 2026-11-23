@@ -9,27 +9,19 @@ operator PKI inputs. Docker control-plane administrators remain trusted.
 ## Images and TLS
 
 The broker image contains /database-broker, /broker-token and /broker-start.
-RazChess and GeoIP retain their upstream application layers, with /broker-start
-copied onto them through Dockerfile.broker-app. Publish these two adapter images
-before selecting them. By default their tags match DATABASE_BROKER_IMAGE_TAG;
-RAZCHESS_BROKER_IMAGE and GEOIP_SERVER_BROKER_IMAGE can select explicit published
-references. The adapter performs bounded, redirect-free, verified-TLS discovery
-and a Redis PING before exec with --redis. Other upstream arguments are preserved.
-It never invokes upstream discovery, whose error logs can expose URLs and whose
-failure handling can select memory. Redis credentials exist in runtime arguments;
-broker tokens do not. A later Redis outage can still affect upstream app behavior.
+Core services use scoped discovery at startup. Extra apps use their original
+upstream images and receive database URIs as environment variables during
+`make deploy-extra`; no adapter images or `build-broker-apps` step are needed.
+See [extra apps](operations.md#extra-apps) for declarations and deployment order.
+The temporary fetcher uses `BROKER_FETCH_IMAGE` (curl 8.3+ with `/bin/sleep`),
+verified TLS and existing per-client Swarm token secrets. It joins only the
+internal overlay, runs on the selected manager with logging disabled, and is
+removed before app rollout. Fetch failure stops deployment before any app update.
+Only database URIs enter application environments and the private temporary stack
+file; broker tokens never do. Docker administrators can inspect these URIs.
 
-Build adapter layers using the selected broker image and the operator-selected
-upstream versions (no application source fork):
-
-```
-make build-broker-apps
-```
-
-Publish the resulting images through the operator release process; deployment
-verifies all selected images can be pulled by the target daemon before modifying Swarm resources. Parent
-pins and Git tags alone do not publish images. Upstream overrides require rebuilding
-and publishing matching adapter layers, then selecting their full references.
+Deployment verifies selected images can be pulled by the target daemon before
+modifying services. Parent pins and Git tags alone do not publish images.
 
 For a brand new installation, `make broker-pki` automates a dedicated internal CA,
 broker certificate and Swarm TLS key secret using Go 1.27. Run it
@@ -60,7 +52,7 @@ BROKER_ORIGIN defaults to https://database-broker:8443. The broker remains priva
 on the internal overlay. The cached health endpoint has a separate loopback-only
 HTTP listener at 8081 inside the broker container. There is no provisioning route
 on that listener. Consumer CA trust is mounted explicitly, including into the
-legacy-app adapter. Production token mode refuses a plaintext broker origin.
+extra deployment fetcher. Production token mode refuses a plaintext broker origin.
 Isolated local Compose intentionally uses HTTP and independent development keys.
 
 ## Deployment lifecycle
@@ -113,8 +105,10 @@ by the context (including SSH). It has only the policy and active master, no app
 networks, backend credentials, ports or Docker socket. Inherited health checks
 and logging are disabled. Non-TTY exec output is checked for a successful exit and
 exact envelope before passing it from process memory to secret creation stdin.
-No secret bytes enter service specs, config files, labels, environment files or
-logs. Client secrets mount at stable paths; Files/Notes mounts are readable only
+Broker token and master bytes never enter service specs, config files, labels,
+environment files or logs. Extra app database URIs deliberately enter service
+environments; keep this separate from core token handling. Client secrets mount
+at stable paths; Files/Notes mounts are readable only
 by UID/GID 10001. No master is mounted into applications.
 
 For a fresh secure stack, broker policy/key/TLS readiness converges before consumers
@@ -126,7 +120,9 @@ already enforcing tokens never enters none mode. A failed stage stops the comman
 there is no automatic downgrade. Rerunning resumes from reusable resources.
 
 Policy additions/expansions reach all broker replicas before consumers. Removed
-or disabled initial clients have their consumers scaled to zero. The helper waits
+or disabled core clients have their consumers scaled to zero. Extra apps keep
+previously injected database credentials until separately updated or stopped;
+revoking a broker token does not revoke database access. The helper waits
 for task specifications and available container health, then runs a separate
 short-lived readiness probe against every broker and first-party consumer task.
 Final acceptance verifies trusted TLS, 401 without authentication and 403 for
@@ -137,8 +133,8 @@ The probe helper has CA trust and at most one app token, no master key.
 ## Explicit legacy operation
 
 `BROKER_AUTH_MODE=none make deploy` selects tokenless discovery and omits policy,
-key, client-secret and PKI preparation/mounts. The bounded legacy-app adapter is
-still required to prevent startup on discovery failure. No token files are needed.
+key, client-secret and PKI preparation/mounts. Extra app deployment fetches URIs over
+private HTTP and stops on fetch failure. No token files are needed.
 An existing enforcing installation is protected against downgrade even if none
 is selected: a deliberate security rollback requires a separately reviewed manual
 procedure, not automatic recovery. Broker none mode warns once and ignores any

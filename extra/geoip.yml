@@ -1,0 +1,24 @@
+services:
+  geoip-server:
+    image: ghcr.io/razzie/geoip-server:${GEOIP_SERVER_IMAGE_TAG:-v1.5}
+    labels:
+      io.razzie.broker.env.REDIS_URI: valkey/geoip_server?client=geoip_server
+    # Upstream accepts a flag rather than an environment variable.
+    entrypoint: ["sh", "-ec", 'exec /geoip-server --redis "$$REDIS_URI" "$$@"', "--"]
+    networks:
+      - internal
+      - web
+    deploy:
+      labels:
+        caddy: geoip.${DOMAIN:-razzie.cloud}
+        caddy.reverse_proxy: "{{upstreams 8080}}"
+      restart_policy:
+        condition: on-failure
+
+networks:
+  web:
+    external: true
+    name: ${STACK_NAME:-razzie-cloud}_web
+  internal:
+    external: true
+    name: ${STACK_NAME:-razzie-cloud}_internal

@@ -1,0 +1,198 @@
+package main
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func extraFixture(t *testing.T) *fixture {
+	f := newFixture(t)
+	obj(obj(f.policy["clients"])["razchess"])["allow"] = []any{object{"adapter": "valkey", "instance": "razchess"}, object{"adapter": "postgres", "instance": "chess_archive"}}
+	f.env["BROKER_FETCH_IMAGE"] = "test/curl:selected"
+	must(os.Mkdir(filepath.Join(f.dir, "extra"), 0700))
+	for _, name := range []string{"chess.yml", "uuid.yaml"} {
+		must(os.WriteFile(filepath.Join(f.dir, "extra", name), []byte("fixture"), 0600))
+	}
+	f.state["extra_base"] = object{
+		"services": object{
+			"razchess": object{"image": "test/razchess:selected", "labels": object{
+				label + "env.REDIS_URI": "valkey/razchess?client=razchess",
+			}, "command": []any{"--session-timeout", "5m"}},
+			"uuid-server": object{"image": "test/uuid:selected"},
+		},
+		"networks": object{"web": object{"external": true, "name": "custom-stack_web"}},
+	}
+	f.state["fetch_response"] = "# broker URI\nredis://user:p$word@valkey:6379/2\n\n200"
+	return f
+}
+
+func TestExtraDeployment(t *testing.T) {
+	for _, mode := range []string{"token", "none"} {
+		t.Run(mode, func(t *testing.T) {
+			f := extraFixture(t)
+			f.env["BROKER_AUTH_MODE"] = mode
+			f.execute(true)
+			before := clone(obj(f.state["service"]))
+			secretLengths := f.lengths()
+			f.execute(true, "--extra")
+			final := f.final()
+			equal(t, keys(obj(final["services"])), []string{"razchess", "uuid-server"})
+			equal(t, obj(obj(obj(final["services"])["razchess"])["environment"])["REDIS_URI"], "redis://user:p$word@valkey:6379/2")
+			equal(t, obj(obj(final["services"])["razchess"])["command"], []any{"--session-timeout", "5m"})
+			equal(t, obj(final["networks"])["web"], object{"external": true, "name": "custom-stack_web"})
+			equal(t, f.state["extra_files"], []any{"extra/chess.yml", "extra/uuid.yaml"})
+			equal(t, f.lengths(), secretLengths)
+			for name, service := range before {
+				equal(t, obj(f.state["service"])[name], service)
+			}
+			for _, v := range arr(f.state["commands"]) {
+				a := arr(v)
+				if len(a) < 3 || a[0] != "exec" || a[2] != "curl" {
+					continue
+				}
+				command := string(encode(a))
+				if mode == "token" && (!strings.Contains(command, "--cacert") || !strings.Contains(command, "--expand-header") || !strings.Contains(command, "https://database-broker:8443")) {
+					t.Fatal("missing verified, authenticated fetch")
+				}
+				if mode == "none" && (strings.Contains(command, "--expand-header") || !strings.Contains(command, "http://database-broker:8080")) {
+					t.Fatal("invalid none-mode fetch")
+				}
+			}
+		})
+	}
+}
+
+func TestExtraPostgres(t *testing.T) {
+	f := extraFixture(t)
+	s := obj(obj(obj(f.state["extra_base"])["services"])["razchess"])
+	s["labels"] = object{label + "env.DATABASE_URL": "postgres/chess_archive?client=razchess"}
+	f.state["fetch_response"] = "postgres://user:password@postgres:5432/chess_archive\n200"
+	f.execute(true)
+	f.execute(true, "--extra")
+	equal(t, obj(obj(obj(f.final()["services"])["razchess"])["environment"])["DATABASE_URL"], "postgres://user:password@postgres:5432/chess_archive")
+}
+
+func TestExtraFailureLeavesAppsUntouched(t *testing.T) {
+	for _, failure := range []string{"fetch", "malformed", "redirect", "multiple", "wrong-scheme", "policy", "disabled", "missing-token", "missing-master", "missing-core", "mode"} {
+		t.Run(failure, func(t *testing.T) {
+			f := extraFixture(t)
+			f.execute(true)
+			switch failure {
+			case "fetch":
+				f.state["fail_fetch"] = true
+			case "malformed":
+				f.state["fetch_response"] = "invalid response\n200"
+			case "redirect":
+				f.state["fetch_response"] = "redis://user:pass@valkey/2\n302"
+			case "multiple":
+				f.state["fetch_response"] = "redis://user:pass@valkey/2\nredis://user:pass@valkey/3\n200"
+			case "wrong-scheme":
+				f.state["fetch_response"] = "postgres://user:pass@postgres/db\n200"
+			case "policy":
+				obj(obj(f.policy["clients"])["razchess"])["allow"] = []any{}
+			case "disabled":
+				obj(obj(f.policy["clients"])["razchess"])["enabled"] = false
+				f.execute(true)
+			case "missing-token", "missing-master":
+				for name, value := range obj(f.state["secret"]) {
+					l := labels(obj(value))
+					if (failure == "missing-master" && l[label+"kind"] == "master") || (failure == "missing-token" && l[label+"client"] == "razchess") {
+						delete(obj(f.state["secret"]), name)
+					}
+				}
+			case "missing-core":
+				delete(obj(f.state["service"]), "custom-stack_database-broker")
+			case "mode":
+				f.env["BROKER_AUTH_MODE"] = "none"
+			}
+			before := len(arr(f.state["deploys"]))
+			output := f.execute(false, "--extra")
+			if strings.Contains(output, "sensitive-partial-uri") {
+				t.Fatal("failed fetch leaked URI")
+			}
+			equal(t, len(arr(f.state["deploys"])), before)
+		})
+	}
+}
+
+func TestExtraOfflineCheck(t *testing.T) {
+	f := extraFixture(t)
+	f.execute(true, "--extra", "--check")
+	for _, v := range arr(f.state["commands"]) {
+		a := arr(v)
+		if a[0] != "compose" && !(a[0] == "stack" && a[1] == "config") {
+			t.Fatal("offline check contacted daemon")
+		}
+	}
+}
+
+func TestExtraInvalidBindings(t *testing.T) {
+	for _, binding := range []string{"mysql/db?client=test", "postgres/../files?client=test", "valkey/db?client=test&other=true", "valkey/db?client=bad-client"} {
+		t.Run(binding, func(t *testing.T) {
+			f := extraFixture(t)
+			obj(obj(obj(obj(f.state["extra_base"])["services"])["razchess"])["labels"])[label+"env.REDIS_URI"] = binding
+			f.execute(false, "--extra", "--check")
+		})
+	}
+}
+
+func TestExtraRedisAlias(t *testing.T) {
+	f := extraFixture(t)
+	obj(obj(f.policy["clients"])["razchess"])["allow"] = []any{object{"adapter": "dragonfly", "instance": "razchess"}}
+	obj(obj(obj(obj(f.state["extra_base"])["services"])["razchess"])["labels"])[label+"env.REDIS_URI"] = "redis/razchess?client=razchess"
+	f.execute(true)
+	f.execute(true, "--extra")
+}
+
+// Exercise real Compose/Swarm rendering offline, including shell and URI dollars.
+func TestExtraYAMLRoundTrip(t *testing.T) {
+	cli, err := exec.LookPath("docker")
+	if err != nil {
+		t.Skip("Docker CLI unavailable")
+	}
+	files, err := filepath.Glob("../../extra/*.yml")
+	if err != nil || len(files) != 4 {
+		t.Fatal("missing extra YAML definitions")
+	}
+	dir := t.TempDir()
+	var copied []string
+	for _, path := range files {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(dir, filepath.Base(path))
+		if err := os.WriteFile(target, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		copied = append(copied, target)
+	}
+	t.Chdir(dir)
+	t.Setenv("DOCKER_CONTEXT", "default")
+	t.Setenv("DOCKER_CLI", cli)
+	t.Setenv("STACK_NAME", "roundtrip")
+	t.Setenv("DOMAIN", "example.test")
+	d := newDeployment(context.Background())
+	doc := d.compose(copied...)
+	bindings := extraBindings(doc)
+	equal(t, len(bindings), 2)
+	for _, b := range bindings {
+		at(obj(obj(doc["services"])[b.service]), "environment")[b.variable] = "redis://user:p$$word@valkey:6379/2"
+	}
+	d.validateStack(doc)
+	stackFile(doc, func(path string) {
+		rendered := string(d.docker.call("stack", "config", "-c", path))
+		for _, expected := range []string{"roundtrip_internal", "roundtrip_web", "chess.example.test", "geoip.example.test", "p$word", `--redis "$REDIS_URI"`} {
+			if !strings.Contains(rendered, expected) {
+				t.Fatalf("rendered stack missing %q", expected)
+			}
+		}
+		if strings.Contains(rendered, label+"env.") {
+			t.Fatal("broker declaration leaked into deployed labels")
+		}
+	})
+}

@@ -1,0 +1,16 @@
+services:
+  0x40hues:
+    image: ghcr.io/razzie/0x40hues:${HUES_IMAGE_TAG:-v1.5}
+    networks:
+      - web
+    deploy:
+      labels:
+        caddy: hues.${DOMAIN:-razzie.cloud}
+        caddy.reverse_proxy: "{{upstreams 8080}}"
+      restart_policy:
+        condition: on-failure
+
+networks:
+  web:
+    external: true
+    name: ${STACK_NAME:-razzie-cloud}_web

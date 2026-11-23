@@ -83,6 +83,10 @@ func fakeDocker() int {
 	}
 	switch {
 	case a[0] == "compose":
+		if strings.HasPrefix(option("-f"), "extra/") {
+			s["extra_files"] = asAny(opts("-f"))
+			return output(s["extra_base"], 0)
+		}
 		if option("-f") == "docker-stack.yml" {
 			if s["invalid_base"] == true {
 				return output(nil, 1)
@@ -243,6 +247,12 @@ func fakeDocker() int {
 	case a[0] == "ps":
 		return output(nil, 0)
 	case a[0] == "exec":
+		if len(a) > 2 && a[2] == "curl" {
+			if s["fail_fetch"] == true {
+				return output("sensitive-partial-uri", 1)
+			}
+			return output(s["fetch_response"], 0)
+		}
 		if s["interrupt_generator"] == true {
 			must(os.WriteFile(path, encode(s), 0600))
 			must(syscall.Kill(os.Getppid(), syscall.SIGTERM))

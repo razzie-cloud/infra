@@ -22,10 +22,10 @@ export POSTGRES_IMAGE_TAG VALKEY_IMAGE_TAG WHOAMI_IMAGE_TAG CADDY_DOCKER_PROXY_I
 export POSTGRES_VOLUME_TARGET POSTGRES_BACKUP_DIR POSTGRES_UPGRADE_TIMEOUT POSTGRES_UPGRADE_IMAGE
 export DOZZLE_IMAGE_TAG CAST_SHARE_TTL MAX_UPLOAD_BYTES
 
-.PHONY: help config deploy broker-pki postgres-upgrade
+.PHONY: help config deploy config-extra deploy-extra broker-pki postgres-upgrade
 
 help:
-	@printf '%s\n' 'Copy .env.example to .env and choose published service tags.' 'make broker-pki  Prepare a dedicated internal CA and broker TLS secret' 'make postgres-upgrade  Back up and upgrade PostgreSQL with Caddy offline' 'make config  Validate and render the Swarm stack' 'make deploy  Create missing secrets and deploy the stack'
+	@printf '%s\n' 'Copy .env.example to .env and choose published service tags.' 'make broker-pki  Prepare a dedicated internal CA and broker TLS secret' 'make postgres-upgrade  Back up and upgrade PostgreSQL with Caddy offline' 'make config  Validate and render the Swarm stack' 'make deploy  Create missing secrets and deploy the core stack' 'make config-extra  Validate extra/*.yml offline' 'make deploy-extra  Fetch broker credentials and deploy extra/*.yml'
 
 broker-pki:
 	bash ./deploy.sh --pki
@@ -44,11 +44,11 @@ export NOTES_S3_ALLOWED_PRIVATE_ENDPOINTS NOTES_S3_ALLOW_HTTP NOTES_SCAN_INTERVA
 export BROKER_AUTH_MODE BROKER_DEPLOYMENT_ID BROKER_CLIENTS_FILE BROKER_ORIGIN
 export BROKER_CA_FILE BROKER_TLS_CERT_FILE BROKER_TLS_KEY_SECRET DEPLOY_TIMEOUT
 export BROKER_CA_KEY_FILE
-export RAZCHESS_BROKER_IMAGE GEOIP_SERVER_BROKER_IMAGE
 
-BUILD_DOCKER_CONTEXT ?= default
+export BROKER_FETCH_IMAGE
 
-.PHONY: build-broker-apps
-build-broker-apps:
-	"$(DOCKER_CLI)" --context "$(BUILD_DOCKER_CONTEXT)" build -f Dockerfile.broker-app --build-arg "BROKER_IMAGE=ghcr.io/razzie-cloud/database-broker:$(DATABASE_BROKER_IMAGE_TAG)" --build-arg "APP_IMAGE=ghcr.io/razzie/razchess:$(RAZCHESS_IMAGE_TAG)" -t "$(or $(RAZCHESS_BROKER_IMAGE),ghcr.io/razzie-cloud/razchess-broker:$(DATABASE_BROKER_IMAGE_TAG))" .
-	"$(DOCKER_CLI)" --context "$(BUILD_DOCKER_CONTEXT)" build -f Dockerfile.broker-app --build-arg "BROKER_IMAGE=ghcr.io/razzie-cloud/database-broker:$(DATABASE_BROKER_IMAGE_TAG)" --build-arg "APP_IMAGE=ghcr.io/razzie/geoip-server:$(GEOIP_SERVER_IMAGE_TAG)" -t "$(or $(GEOIP_SERVER_BROKER_IMAGE),ghcr.io/razzie-cloud/geoip-server-broker:$(DATABASE_BROKER_IMAGE_TAG))" .
+config-extra:
+	bash ./deploy.sh --extra --check
+
+deploy-extra:
+	bash ./deploy.sh --extra

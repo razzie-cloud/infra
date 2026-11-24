@@ -5,9 +5,9 @@ See the [README](../README.md) for prerequisites and first deployment, and
 
 ## Image selection and deployment
 
-Copy `.env.example` to `.env` and set the five platform service image tags to
+Copy `.env.example` to `.env` and set the six platform service image tags to
 published releases. The example contains third-party image tags and operator defaults;
-RazChess, UUID, GeoIP and 0x40hues live in `extra/`, with fixed defaults and optional image tag overrides.
+UUID, GeoIP and 0x40hues live in `extra/`, with fixed defaults and optional image tag overrides.
 Other image tags must be supplied explicitly. Keep platform release selections
 in the ignored `.env` rather than updating stack files or documentation for each release.
 Set `LANDING_IMAGE_TAG` to a published `ghcr.io/razzie-cloud/landing` image built
@@ -16,8 +16,10 @@ covers building and publishing it. Page and logo updates need a new image tag;
 Swarm does not build images or read this checkout's assets from a bind mount.
 In a parent Razzie Cloud checkout, `make latest-tags` discovers remote stable platform
 releases and initializes or updates this file automatically. It does not query
-RazChess, UUID, GeoIP or 0x40hues remotes or change their overrides.
-Discovery includes `LANDING_IMAGE_TAG` from the independent landing repository.
+UUID, GeoIP or 0x40hues remotes or change their overrides.
+Discovery includes `LANDING_IMAGE_TAG` and `CHESS_IMAGE_TAG` from their independent
+repositories. Every platform remote needs a published stable release before tag
+selection can succeed; one failure preserves the selected environment file.
 
 Run from this directory:
 
@@ -257,7 +259,7 @@ Dragonfly, while this installation uses Valkey. Use lowercase letters, digits
 and underscores for instance names (up to 128 characters). Do not also define the
 target variable in `environment`. Other environment variables and app arguments
 are preserved. Apps needing a CLI flag can use a quoted shell entrypoint referring
-to `$$REDIS_URI`, as RazChess and GeoIP do. Compose interpolation requires `$$`.
+to `$$REDIS_URI`, as GeoIP does. Compose interpolation requires `$$`.
 
 In token mode add matching exact grants for each client in `broker-clients.yml`,
 then run `make deploy` to publish policy and prepare tokens before `make deploy-extra`.
@@ -278,46 +280,68 @@ Restarted tasks keep their injected URIs; use `make deploy-extra` to refresh the
 This target provisions instances but never deletes databases or copies old data.
 Revoking a broker token does not revoke database credentials already issued.
 
-## RazChess, UUID and GeoIP
+## Chess cutover and rollback
 
-The public services retain their legacy hostnames: `chess.razzie.cloud`,
-`uuid.razzie.cloud`, and `geoip.razzie.cloud`. They proxy to port 8080 without
-gateway authentication and are outside `FORWARD_AUTH_ORIGINS`. Only Caddy
-publishes ingress ports. Their images come from `ghcr.io/razzie`; optionally override
-`RAZCHESS_IMAGE_TAG`, `UUID_SERVER_IMAGE_TAG`, and `GEOIP_SERVER_IMAGE_TAG` in `.env`.
-The provided entrypoints translate `REDIS_URI` into the upstream `--redis` flag.
+Chess is a core first-party service at `chess.<DOMAIN>`, protected on every path
+by ordinary `/forward_auth` and signed Gateway assertions. Its separate public
+host `shared-chess.<DOMAIN>` admits only `/g`, `/guest-sessions`, `/play/*`,
+`/watch/*` and `/static/*`; identity headers are stripped and all other paths
+return 404. The existing gateway wildcard includes these subdomains, but the
+public proxy and app routers expose no authenticated callback/management routes
+there; keep that boundary when adding paths. Guest playing fragments are exchanged only after an
+explicit button press. Viewing tokens are separate, read-only capabilities.
+Never enable proxy access logging that records `/watch/*` capability URLs.
 
-Verify the chosen image tag exists in GHCR before deploying. Git tags and image
-tags can differ; an unpublished image leaves Swarm tasks rejected with
-`No such image` and Caddy returns HTTP 503.
+Publish the independent Chess repository/commit and image before selecting
+`CHESS_IMAGE_TAG`. Parent registration is pending while its remote is unavailable;
+never publish a parent pin referencing an unavailable commit. Prepare DNS/TLS for
+`shared-chess.<DOMAIN>`. The changed landing app list uses `landing_apps_v3`.
+Validate the core and extra stack/helper checks before any separately authorized
+rollout. Source changes and successful config validation do not deploy anything.
+
+The old `<STACK_NAME>_razchess` service owns the same `chess.<DOMAIN>` hostname.
+`extra/razchess.yml` is removed from discovered extras, but deployment does not
+prune an old running service. At authorized cutover, record/back up its service
+spec and Valkey data, explicitly stop/remove the old service, then deploy the new
+core Chess service. Do not let both services advertise the hostname. Preserve
+the old service configuration/image and its existing `razchess` broker grant and
+Valkey data during the verification/rollback window. Other broker clients and
+Valkey instances remain untouched. Remove the legacy grant only after rollback
+is no longer required.
+
+Back up the complete new Chess PostgreSQL database: active and archived matches,
+moves, capabilities/sessions, creation tombstones, puzzle editions/definitions,
+attempts and `BIT(256)` completion records are durable. The service does not
+expire idle matches. PostgreSQL is the only required Chess backend; the separate
+`chess` broker client has only the `postgres/chess` grant. Keep puzzle sources and
+compiled seed artifacts with the service release. Published slots cannot be
+reassigned; a changed puzzle definition requires a new collection edition.
+
+Legacy room IDs, unrestricted move permissions and Redis games are not imported
+automatically. Preserving those rooms needs an explicit offline importer and an
+ownership/guest-seat assignment procedure before cutover. Never assign rooms to
+cloud users implicitly. New Chess matches/progress do not synchronize back.
+
+Rollback removes the new hostname advertisement and restores the preserved
+legacy service/route while keeping all new Chess PostgreSQL data intact. Use
+only one hostname owner at a time. Restoring an old binary is not a schema
+rollback; schema downgrades require a separate tested procedure.
+
+## UUID and GeoIP
+
+UUID and GeoIP retain public `uuid.<DOMAIN>` and `geoip.<DOMAIN>` hostnames,
+without gateway authentication. Only Caddy publishes ingress ports. Their images
+come from `ghcr.io/razzie`; optionally override `UUID_SERVER_IMAGE_TAG` and
+`GEOIP_SERVER_IMAGE_TAG` in `.env`. Verify published image tags before deploying.
+GeoIP joins both overlays and receives its own broker-managed Valkey URI at
+deployment; its entrypoint translates `REDIS_URI` into the upstream `--redis`
+flag. UUID joins only `web` and needs no database.
 
 Caddy publishes ports 80/443 in host mode so GeoIP receives the visitor's public
-IP in `X-Forwarded-For`. The Swarm routing mesh replaces the peer address with
-an internal IP, causing GeoIP's `/` lookup to fail with `IP ... is private`.
-Point public DNS at the manager running Caddy; host-mode ports are available
-only on that node. Keep one Caddy task per ingress host.
-
-After moving DNS, certificate validation can temporarily reach the old server.
-Repeated failures can rate-limit issuance. Check Caddy logs for the retry time
-and successful issuance after DNS propagation; preserve the existing Caddy data
-volume and let its automatic retries complete.
-
-RazChess and GeoIP join both overlays and receive separate broker-managed Valkey
-connection strings at deployment. UUID only joins `web` and needs no database.
-The apps use upstream images, with no broker tokens or adapters inside them.
-RazChess runs one replica because active game sessions live in memory. A later
-Redis outage can still affect upstream app behavior, including memory fallback.
-
-The default RazChess release enumerates saved sessions with `SCAN` in
-[`LoadSessions`](https://github.com/razzie/razchess/blob/v1.12/pkg/razchess/db.go),
-which works with the broker's restricted Valkey ACLs. Older releases using
-`KEYS` cannot restore sessions under that policy. Preserve restricted ACLs when
-overriding the image tag.
-
-The stack provisions new databases; it does not copy legacy Redis data. If old
-chess sessions must be retained, arrange a separate data migration before routing
-traffic to this stack. GeoIP can rebuild its cache. Existing legacy containers
-and DNS records are untouched by configuration changes here.
+IP in `X-Forwarded-For`. Point public DNS at the manager running Caddy; host-mode
+ports are available only on that node. Keep one Caddy task per ingress host.
+Preserve the existing Caddy data volume through DNS/TLS changes and allow
+certificate issuance retries to complete.
 
 ## 0x40hues
 

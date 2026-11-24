@@ -19,6 +19,12 @@ clients:
     allow:
       - adapter: postgres
         instance: notes
+  chess:
+    generation: 1
+    allow:
+      - adapter: postgres
+        instance: chess
+  # Retained for the legacy RazChess rollback window; never used by Chess.
   razchess:
     generation: 1
     allow:

@@ -13,6 +13,12 @@
       "icon": "notes"
     },
     {
+      "name": "Chess",
+      "subdomain": "chess",
+      "description": "Play private matches and solve curated chess puzzles.",
+      "icon": "app"
+    },
+    {
       "name": "Logs",
       "subdomain": "logs",
       "description": "View container logs. Administrator access required.",

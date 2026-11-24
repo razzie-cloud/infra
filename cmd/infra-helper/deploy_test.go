@@ -47,11 +47,11 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.policy = object{"version": 1, "deployment_id": "test-deploy", "key_id": "k1", "accepted_key_ids": []any{"k1"}, "clients": clients}
 	services := object{}
-	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "postgres", "valkey"} {
+	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "chess", "postgres", "valkey"} {
 		services[name] = object{"image": "test/" + name + ":selected", "environment": object{}, "deploy": object{"replicas": 1}}
 	}
 	at(obj(services["database-broker"]), "healthcheck")["test"] = []any{"CMD", "/database-broker", "healthcheck"}
-	for _, c := range []string{"access_gateway", "files", "notes"} {
+	for _, c := range []string{"access_gateway", "files", "notes", "chess"} {
 		at(obj(services[str(apps[c])]), "environment")["POSTGRES_URI_FROM"] = "http://database-broker:8080/v1/instances/postgres/" + c + "/uri"
 	}
 	at(obj(services["access-gateway"]), "environment")["REDIS_URI_FROM"] = "http://database-broker:8080/v1/instances/valkey/access_gateway/uri"
@@ -156,7 +156,7 @@ func TestRedeployAndPolicyEdits(t *testing.T) {
 	equal(t, obj(broker["environment"])["HEALTH_PORT"], "8081")
 	equal(t, obj(broker["environment"])["TLS_CERT_FILE"], "/run/configs/broker_cert.pem")
 	lengths := f.lengths()
-	if len(lengths) != 8 || kindCount(f.state, "master") != 1 {
+	if len(lengths) != 9 || kindCount(f.state, "master") != 1 {
 		t.Fatal("unexpected initial secrets")
 	}
 	count := generationCount(f.state)
@@ -189,7 +189,7 @@ func TestGenerationFailuresAndRetry(t *testing.T) {
 	}
 	f.execute(true)
 	equal(t, kindCount(f.state, "master"), 1)
-	equal(t, len(f.lengths()), 8)
+	equal(t, len(f.lengths()), 9)
 }
 func TestLongNamesPreserveIdentities(t *testing.T) {
 	f := newFixture(t)
@@ -345,10 +345,40 @@ func TestPartialClientRetry(t *testing.T) {
 	f := newFixture(t)
 	f.state["fail_client"] = "files"
 	f.execute(false)
-	equal(t, kindCount(f.state, "token"), 1)
+	equal(t, kindCount(f.state, "token"), 2)
 	delete(f.state, "fail_client")
 	f.execute(true)
-	equal(t, len(f.lengths()), 8)
+	equal(t, len(f.lengths()), 9)
+}
+
+func TestChessBrokerMountsAndReplicaReadiness(t *testing.T) {
+	f := newFixture(t)
+	at(obj(obj(obj(f.state["base"])["services"])["chess"]), "deploy")["replicas"] = 2
+	f.execute(true)
+	s := obj(obj(f.final()["services"])["chess"])
+	e := obj(s["environment"])
+	equal(t, e["POSTGRES_URI_FROM"], "https://database-broker:8443/v1/instances/postgres/chess/uri?client=chess")
+	equal(t, e["BROKER_TOKEN_FILE"], "/run/secrets/broker_token")
+	equal(t, e["BROKER_CA_FILE"], "/run/configs/broker_ca.pem")
+	if e["REDIS_URI_FROM"] != nil {
+		t.Fatal("Chess must not allocate Valkey")
+	}
+	mount := obj(arr(s["secrets"])[0])
+	equal(t, mount["source"], "broker_token_chess")
+	equal(t, mount["uid"], "10001")
+	equal(t, mount["mode"], 0400)
+	probed := false
+	for _, command := range arr(f.state["commands"]) {
+		a := arr(command)
+		for i, argument := range a {
+			if argument == "--ready-addresses" && i+1 < len(a) && strings.Contains(str(a[i+1]), "10.0.0.11:8080") {
+				probed = true
+			}
+		}
+	}
+	if !probed {
+		t.Fatal("second Chess replica omitted from acceptance readiness")
+	}
 }
 func TestHelperDeadline(t *testing.T) {
 	f := newFixture(t)
@@ -384,7 +414,7 @@ func TestLostReplacedMaster(t *testing.T) {
 	original["ID"] = "replacement"
 	obj(f.state["secret"])[master] = original
 	f.execute(false)
-	equal(t, len(f.lengths()), 8)
+	equal(t, len(f.lengths()), 9)
 }
 func TestRotationRevocation(t *testing.T) {
 	f := newFixture(t)
@@ -453,6 +483,10 @@ func TestNoneMode(t *testing.T) {
 	equal(t, kindCount(f.state, "master"), 0)
 	if strings.Contains(string(encode(f.final())), "--token-file") {
 		t.Fatal("none mode token mount")
+	}
+	chess := obj(obj(f.final()["services"])["chess"])
+	if len(arr(chess["secrets"])) != 0 || len(arr(chess["configs"])) != 0 || obj(chess["environment"])["BROKER_TOKEN_FILE"] != nil {
+		t.Fatal("none mode must not attach Chess token or CA resources")
 	}
 }
 func TestDirectDefaults(t *testing.T) {

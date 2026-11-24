@@ -18,7 +18,7 @@
   `extra/*.yml`/`extra/*.yaml` files, discovered by `make config-extra` and
   `make deploy-extra`. Both use the same stack without pruning. Platform
   and third-party image tags are required environment variables. The extra
-  RazChess, UUID, GeoIP, and 0x40hues apps use fixed extra YAML defaults with optional overrides;
+  UUID, GeoIP, and 0x40hues apps use fixed extra YAML defaults with optional overrides;
   `make latest-tags` must not query their remotes or replace those overrides.
   Keep variable names synchronized with `.env.example` and the Makefile exports.
   Store other release selections in ignored `.env`; keep other current versions
@@ -26,8 +26,8 @@
   Tags match published Git tags exactly,
   including any `v` prefix. Images must be published before deployment; changing
   a service checkout does not publish them.
-- PostgreSQL, Valkey, and the broker use the `internal` overlay. Gateway, files, notes,
-  RazChess, and GeoIP join `internal` and `web`; Caddy, Dozzle, whoami, UUID,
+- PostgreSQL, Valkey, and the broker use the `internal` overlay. Gateway, Files, Notes,
+  Chess, and GeoIP join `internal` and `web`; Caddy, Dozzle, whoami, UUID,
   0x40hues, and the public landing service join `web`. Only Caddy publishes
   ingress ports (80/443). Keep databases and broker APIs private.
 - `make postgres-upgrade` is an explicit maintenance operation, never validation.
@@ -46,14 +46,14 @@
 - The separate `razzie-cloud/landing` repository owns the homepage image. Build and publish
   `ghcr.io/razzie-cloud/landing` before selecting `LANDING_IMAGE_TAG` in `.env`;
   export it in the Makefile. Parent `make latest-tags` discovers landing releases
-  alongside gateway, broker, Files and Notes. Swarm serves it at `razzie.cloud`
+  alongside gateway, broker, Files, Notes and Chess. Swarm serves it at `razzie.cloud`
   without auth.
   The Go HTTP service embeds assets and renders public HTML in memory at startup;
   the same service renders authenticated Home per request. Only page/assets and
   health endpoints are served. Config/source
   stay private, and the container runs as an unprivileged user. Local Compose
   builds the landing submodule with runtime localhost settings. `LANDING_APPS_FILE` supplies the optional JSON app
-  list through a Docker config; `landing-apps.json` includes Files, Notes, and Logs.
+  list through a Docker config; `landing-apps.json` includes Files, Notes, Chess and Logs.
 - Valkey requires 9.1.0+ with database ACLs and runs standalone. Database 0
   stores broker metadata; applications use the other 15 databases. Both AOF
   data and `/data/users.acl` persist in `valkey_data`; use a broker image that
@@ -64,16 +64,18 @@
   Use images with migration/bootstrap/provisioning coordination. Older images
   need staged initialization; see `docs/operations.md#replicas` for upgrade and
   availability limits. Do not impose distinct-node placement on single-node installations.
-- RazChess, UUID, GeoIP, and 0x40hues retain public routes without forward auth. RazChess
-  stays at one replica because active sessions live in memory. RazChess and
-  GeoIP receive separate broker-managed Valkey URIs as environment variables
-  from deploy-extra, with shell entrypoints passing the upstream --redis flag.
-  These database credentials are deliberately inspectable in service environments;
-  broker tokens and master keys must remain confined to Swarm secrets and helpers.
-  UUID and 0x40hues need no database. Preserve external core network references.
-  The default RazChess loader uses `SCAN`, compatible with restricted Valkey
-  ACLs. Older `KEYS` loaders cannot restore sessions. Preserve restricted ACLs.
-  See `docs/operations.md#razchess-uuid-and-geoip`.
+- UUID, GeoIP, and 0x40hues retain public routes without forward auth. GeoIP
+  receives its own broker-managed Valkey URI through deploy-extra; UUID and
+  0x40hues need no database. Preserve external core network references.
+- Chess is a core PostgreSQL-backed service with two replicas and no affinity.
+  Every signed-in path uses ordinary gateway forward auth and signed assertions.
+  The separate shared-chess host admits only /g, /guest-sessions, /play/*,
+  /watch/* and /static/*; all other paths return 404. It ignores identity headers
+  and has no authenticated callback route. No Chess Valkey grant is needed.
+  Keep the legacy razchess grant/data for the rollback window. Its extra YAML is
+  removed, but deployment never prunes the old service: explicitly stop it at
+  authorized cutover before the new service owns chess.<DOMAIN>. Preserve the
+  old configuration and read the cutover/rollback procedure in operations.md.
 - Caddy configuration uses service deployment labels. Keep every files management path,
   including `/_auth/callback`, behind forward auth. Strip incoming identity
   headers before authentication and copy verified identity headers from the
@@ -153,13 +155,13 @@
 - Report exactly which checks ran and any environment limitations.
 
 The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
-(default `./landing-apps.json`). The example lists Files, Notes, and Logs; use an empty
+(default `./landing-apps.json`). The example lists Files, Notes, Chess and Logs; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
-for an existing Swarm deployment; rename `landing_apps_v2` in both config declaration
+for an existing Swarm deployment; rename `landing_apps_v3` in both config declaration
 and service reference before deploying another changed file. The public homepage shows
 the Logs link to everyone; Dozzle remains protected by gateway admin authorization.
-`DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files and Notes. Gateway
+`DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes and Chess. Gateway
 uses the public apex for `LANDING_ORIGIN` and Home for `HOME_ORIGIN`, so its logo
 returns signed-out visitors to the public landing page.
 

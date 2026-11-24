@@ -155,7 +155,7 @@ func TestExtraYAMLRoundTrip(t *testing.T) {
 		t.Skip("Docker CLI unavailable")
 	}
 	files, err := filepath.Glob("../../extra/*.yml")
-	if err != nil || len(files) != 4 {
+	if err != nil || len(files) != 3 {
 		t.Fatal("missing extra YAML definitions")
 	}
 	dir := t.TempDir()
@@ -179,14 +179,14 @@ func TestExtraYAMLRoundTrip(t *testing.T) {
 	d := newDeployment(context.Background())
 	doc := d.compose(copied...)
 	bindings := extraBindings(doc)
-	equal(t, len(bindings), 2)
+	equal(t, len(bindings), 1)
 	for _, b := range bindings {
 		at(obj(obj(doc["services"])[b.service]), "environment")[b.variable] = "redis://user:p$$word@valkey:6379/2"
 	}
 	d.validateStack(doc)
 	stackFile(doc, func(path string) {
 		rendered := string(d.docker.call("stack", "config", "-c", path))
-		for _, expected := range []string{"roundtrip_internal", "roundtrip_web", "chess.example.test", "geoip.example.test", "p$word", `--redis "$REDIS_URI"`} {
+		for _, expected := range []string{"roundtrip_internal", "roundtrip_web", "uuid.example.test", "geoip.example.test", "p$word", `--redis "$REDIS_URI"`} {
 			if !strings.Contains(rendered, expected) {
 				t.Fatalf("rendered stack missing %q", expected)
 			}

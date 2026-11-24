@@ -21,7 +21,7 @@ volumes:
   dozzle_data:
 
 configs:
-  landing_apps_v2:
+  landing_apps_v3:
     file: ${LANDING_APPS_FILE:-./landing-apps.json}
 
 services:
@@ -33,7 +33,7 @@ services:
       ACCESS_GATEWAY_URL: http://access-gateway:8080
       APPS_CONFIG_FILE: /etc/landing/apps.json
     configs:
-      - source: landing_apps_v2
+      - source: landing_apps_v3
         target: /etc/landing/apps.json
     networks:
       - web
@@ -221,6 +221,52 @@ services:
         caddy.route.3_forward_auth.uri: /forward_auth
         caddy.route.3_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
         caddy.route.4_reverse_proxy: "{{upstreams 8080}}"
+      restart_policy:
+        condition: on-failure
+
+  chess:
+    image: ghcr.io/razzie-cloud/chess:${CHESS_IMAGE_TAG:?Set CHESS_IMAGE_TAG in infra/.env}
+    environment:
+      ACCESS_GATEWAY_URL: http://access-gateway:8080
+      POSTGRES_URI_FROM: http://database-broker:8080/v1/instances/postgres/chess/uri
+      ORIGIN: https://chess.${DOMAIN:-razzie.cloud}
+      SHARE_ORIGIN: https://shared-chess.${DOMAIN:-razzie.cloud}
+      LANDING_ORIGIN: https://home.${DOMAIN:-razzie.cloud}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/chess", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - internal
+      - web
+    deploy:
+      replicas: 2
+      labels:
+        caddy: chess.${DOMAIN:-razzie.cloud}
+        caddy.route.0_request_header: -X-Auth-Request-User
+        caddy.route.1_request_header: -X-Auth-Request-Name
+        caddy.route.2_request_header: -X-Auth-Request-Token
+        caddy.route.3_forward_auth: access-gateway:8080
+        caddy.route.3_forward_auth.uri: /forward_auth
+        caddy.route.3_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
+        caddy.route.4_reverse_proxy: "{{upstreams 8080}}"
+        caddy_1: shared-chess.${DOMAIN:-razzie.cloud}
+        caddy_1.route.0_request_header: -X-Auth-Request-User
+        caddy_1.route.1_request_header: -X-Auth-Request-Name
+        caddy_1.route.2_request_header: -X-Auth-Request-Token
+        caddy_1.route.3_handle: /g
+        caddy_1.route.3_handle.reverse_proxy: "{{upstreams 8080}}"
+        caddy_1.route.4_handle: /guest-sessions
+        caddy_1.route.4_handle.reverse_proxy: "{{upstreams 8080}}"
+        caddy_1.route.5_handle: /play/*
+        caddy_1.route.5_handle.reverse_proxy: "{{upstreams 8080}}"
+        caddy_1.route.6_handle: /watch/*
+        caddy_1.route.6_handle.reverse_proxy: "{{upstreams 8080}}"
+        caddy_1.route.7_handle: /static/*
+        caddy_1.route.7_handle.reverse_proxy: "{{upstreams 8080}}"
+        caddy_1.route.8_handle.respond: "404"
       restart_policy:
         condition: on-failure
 

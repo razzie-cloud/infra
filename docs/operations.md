@@ -295,7 +295,8 @@ Never enable proxy access logging that records `/watch/*` capability URLs.
 Publish the independent Chess repository/commit and image before selecting
 `CHESS_IMAGE_TAG`. Parent registration is pending while its remote is unavailable;
 never publish a parent pin referencing an unavailable commit. Prepare DNS/TLS for
-`shared-chess.<DOMAIN>`. The changed landing app list uses `landing_apps_v3`.
+`shared-chess.<DOMAIN>`. The landing app list uses the `chess` knight icon and Docker config `landing_apps_v4`;
+publish a Landing image with that icon before selecting it for rollout.
 Validate the core and extra stack/helper checks before any separately authorized
 rollout. Source changes and successful config validation do not deploy anything.
 
@@ -429,10 +430,10 @@ not restrict Docker API operations. Dozzle and the overlay must remain trusted;
 do not publish its port or expose the Docker socket.
 
 The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
-(default `./landing-apps.json`). The example lists Files, Notes, and Logs; use an empty
+(default `./landing-apps.json`). The example lists Files, Notes, Chess, and Logs; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
-for an existing Swarm deployment; rename `landing_apps_v2` in both config declaration
+for an existing Swarm deployment; rename `landing_apps_v4` in both config declaration
 and service reference before deploying another changed file. The public homepage shows
 the Logs link to everyone; Dozzle remains protected by gateway admin authorization.
 `DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files and Notes. Gateway

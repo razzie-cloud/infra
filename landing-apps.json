@@ -16,7 +16,7 @@
       "name": "Chess",
       "subdomain": "chess",
       "description": "Play private matches and solve curated chess puzzles.",
-      "icon": "app"
+      "icon": "chess"
     },
     {
       "name": "Logs",

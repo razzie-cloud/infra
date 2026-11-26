@@ -158,7 +158,7 @@ The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
 (default `./landing-apps.json`). The example lists Files, Notes, Chess and Logs; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
-for an existing Swarm deployment; rename `landing_apps_v3` in both config declaration
+for an existing Swarm deployment; rename `landing_apps_v4` in both config declaration
 and service reference before deploying another changed file. The public homepage shows
 the Logs link to everyone; Dozzle remains protected by gateway admin authorization.
 `DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes and Chess. Gateway

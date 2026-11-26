@@ -21,7 +21,7 @@ volumes:
   dozzle_data:
 
 configs:
-  landing_apps_v3:
+  landing_apps_v4:
     file: ${LANDING_APPS_FILE:-./landing-apps.json}
 
 services:
@@ -33,7 +33,7 @@ services:
       ACCESS_GATEWAY_URL: http://access-gateway:8080
       APPS_CONFIG_FILE: /etc/landing/apps.json
     configs:
-      - source: landing_apps_v3
+      - source: landing_apps_v4
         target: /etc/landing/apps.json
     networks:
       - web

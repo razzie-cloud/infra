@@ -19,6 +19,12 @@
       "icon": "chess"
     },
     {
+      "name": "Sudoku",
+      "subdomain": "sudoku",
+      "description": "Play random Sudoku games and solve puzzle collections.",
+      "icon": "sudoku"
+    },
+    {
       "name": "Logs",
       "subdomain": "logs",
       "description": "View container logs. Administrator access required.",

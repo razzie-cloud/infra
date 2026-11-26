@@ -5,7 +5,7 @@ See the [README](../README.md) for prerequisites and first deployment, and
 
 ## Image selection and deployment
 
-Copy `.env.example` to `.env` and set the six platform service image tags to
+Copy `.env.example` to `.env` and set the seven platform service image tags to
 published releases. The example contains third-party image tags and operator defaults;
 UUID, GeoIP and 0x40hues live in `extra/`, with fixed defaults and optional image tag overrides.
 Other image tags must be supplied explicitly. Keep platform release selections
@@ -17,7 +17,7 @@ Swarm does not build images or read this checkout's assets from a bind mount.
 In a parent Razzie Cloud checkout, `make latest-tags` discovers remote stable platform
 releases and initializes or updates this file automatically. It does not query
 UUID, GeoIP or 0x40hues remotes or change their overrides.
-Discovery includes `LANDING_IMAGE_TAG` and `CHESS_IMAGE_TAG` from their independent
+Discovery includes `LANDING_IMAGE_TAG`, `CHESS_IMAGE_TAG` and `SUDOKU_IMAGE_TAG` from their independent
 repositories. Every platform remote needs a published stable release before tag
 selection can succeed; one failure preserves the selected environment file.
 
@@ -280,6 +280,18 @@ Restarted tasks keep their injected URIs; use `make deploy-extra` to refresh the
 This target provisions instances but never deletes databases or copies old data.
 Revoking a broker token does not revoke database credentials already issued.
 
+## Sudoku release
+
+Publish the independent Sudoku repository and image before selecting
+`SUDOKU_IMAGE_TAG` or registering its parent submodule pin. The default app
+list requires a published Landing image containing the `sudoku` icon. Point
+`sudoku.<DOMAIN>` at Caddy. The Gateway's existing wildcard covers the host,
+and Caddy sends every path through ordinary `/forward_auth`.
+
+Sudoku runs two replicas sharing PostgreSQL. The dedicated `sudoku` broker
+client can provision only `postgres/sudoku`. Back up that database to preserve
+random games, archive entries and personal puzzle attempts and completions.
+
 ## Chess cutover and rollback
 
 Chess is a core first-party service at `chess.<DOMAIN>`, protected on every path
@@ -295,7 +307,7 @@ Never enable proxy access logging that records `/watch/*` capability URLs.
 Publish the independent Chess repository/commit and image before selecting
 `CHESS_IMAGE_TAG`. Parent registration is pending while its remote is unavailable;
 never publish a parent pin referencing an unavailable commit. Prepare DNS/TLS for
-`shared-chess.<DOMAIN>`. The landing app list uses the `chess` knight icon and Docker config `landing_apps_v4`;
+`shared-chess.<DOMAIN>`. The landing app list uses the `chess` knight icon and Docker config `landing_apps_v5`;
 publish a Landing image with that icon before selecting it for rollout.
 Validate the core and extra stack/helper checks before any separately authorized
 rollout. Source changes and successful config validation do not deploy anything.
@@ -430,19 +442,19 @@ not restrict Docker API operations. Dozzle and the overlay must remain trusted;
 do not publish its port or expose the Docker socket.
 
 The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
-(default `./landing-apps.json`). The example lists Files, Notes, Chess, and Logs; use an empty
+(default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku and Logs; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
-for an existing Swarm deployment; rename `landing_apps_v4` in both config declaration
+for an existing Swarm deployment; rename `landing_apps_v5` in both config declaration
 and service reference before deploying another changed file. The public homepage shows
 the Logs link to everyone; Dozzle remains protected by gateway admin authorization.
-`DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files and Notes. Gateway
+`DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes, Chess and Sudoku. Gateway
 uses the public apex for `LANDING_ORIGIN` and Home for `HOME_ORIGIN`, so its logo
 returns signed-out visitors to the public landing page.
 
 ## Signed identity between services
 
-Files and Notes in this stack set `ACCESS_GATEWAY_URL=http://access-gateway:8080`.
+Files, Notes, Chess and Sudoku in this stack set `ACCESS_GATEWAY_URL=http://access-gateway:8080`.
 They fetch `/.well-known/paseto-keys` at startup and refresh expired public-key
 sets on use. Caddy strips incoming `X-Auth-Request-Token` and copies the gateway's
 PASETO beside UUID/name. Assertions bind the app origin, method, URI and identity;

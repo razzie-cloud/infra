@@ -3,7 +3,7 @@
 Deploy the Razzie Cloud platform with Docker Swarm and Caddy-managed HTTPS. The stack
 includes access-gateway for passkey sign-in, database-broker for provisioning,
 Files for S3 storage, Notes for Markdown and search, Chess for private matches and
-puzzles, PostgreSQL, Valkey,
+puzzles, Sudoku for private games and puzzle collections, PostgreSQL, Valkey,
 administrator-only Dozzle logs, and a whoami demo. Public UUID, GeoIP and
 0x40hues definitions live separately in `extra/`. Optional
 [NixOS configuration](nixos/README.md) prepares the host.
@@ -12,7 +12,7 @@ To explore the platform on your own machine first, use the
 [Razzie Cloud local demo](https://github.com/razzie-cloud/.github#try-it-locally).
 
 The public [landing page](https://github.com/razzie-cloud/landing) is served at `razzie.cloud`, with
-links to GitHub, Files, Notes, Chess, Logs, and sign-in. Its page and assets are embedded in a
+links to GitHub, Files, Notes, Chess, Sudoku, Logs, and sign-in. Its page and assets are embedded in a
 standalone Go HTTP service image; build and publish it before the first deployment
 and after page changes.
 
@@ -28,9 +28,9 @@ cd infra
 cp .env.example .env
 ```
 
-Set the six platform service image tags in `.env` to published releases. Keep
+Set the seven platform service image tags in `.env` to published releases. Keep
 image selections in this ignored file. In the parent checkout, `make latest-tags`
-selects stable tags for the gateway, broker, Files, Notes, Chess and landing, including
+selects stable tags for the gateway, broker, Files, Notes, Chess, Sudoku and landing, including
 `LANDING_IMAGE_TAG`. Confirm their images are published before deploying. See the
 landing [build instructions](https://github.com/razzie-cloud/landing#releases).
 UUID, GeoIP and 0x40hues use fixed defaults in `extra/*.yml`; their
@@ -39,7 +39,7 @@ unchanged by `make latest-tags`.
 
 By default, the stack uses `razzie.cloud`, `auth.razzie.cloud`, `files.razzie.cloud`,
 `home.razzie.cloud`, `notes.razzie.cloud`, `shared-files.razzie.cloud`, `logs.razzie.cloud`, `whoami.razzie.cloud`,
-`chess.razzie.cloud`, `shared-chess.razzie.cloud`, `uuid.razzie.cloud`, `geoip.razzie.cloud`, and `hues.razzie.cloud`.
+`chess.razzie.cloud`, `shared-chess.razzie.cloud`, `sudoku.razzie.cloud`, `uuid.razzie.cloud`, `geoip.razzie.cloud`, and `hues.razzie.cloud`.
 Set `DOMAIN=example.com` in `.env` to use another base hostname (no scheme, port,
 or trailing slash). It defaults to `razzie.cloud` and updates all Caddy host labels,
 service origins, the passkey relying-party ID, the gateway allowlist, and homepage
@@ -49,14 +49,14 @@ allowlist. You can also override it with `make config DOMAIN=example.com` or
 `make deploy DOMAIN=example.com`. Set `DOCKER_CONTEXT` in `.env` for your Swarm.
 
 Before deployment, select a published `NOTES_IMAGE_TAG` and a landing image supporting app configuration.
-The provided `landing-apps.json` lists Files, Notes, Chess, and administrator-only Logs. Notes users add their own S3 connections and
+The provided `landing-apps.json` lists Files, Notes, Chess, Sudoku, and administrator-only Logs. Notes users add their own S3 connections and
 optionally encrypted bucket/prefix notebooks in the Storage UI, following Files;
 there are no Notes-specific provider Docker secrets or credential environment
 variables. PostgreSQL stores durable connections and crypt passwords alongside
 the rebuildable content index. Preserve database backups, gateway identities,
 crypt recovery downloads and S3 content. Optional NOTES_S3_* settings only govern
 operator-managed egress exceptions. Each platform service remote must have a stable release tag before
-`make latest-tags` can select all six image tags. See
+`make latest-tags` can select all seven image tags. See
 [Notes](https://github.com/razzie-cloud/notes#readme) for setup and recovery.
 
 Run from this directory:
@@ -86,10 +86,12 @@ Token mode is the default. `make deploy` prepares Swarm-only keys and per-app to
 performs staged migration for an existing tokenless stack, and checks convergence.
 The guide covers explicit none mode, rotation, revocation and recovery.
 
-Gateway, broker, Notes and Chess run two replicas each. Chess stores all
+Gateway, broker, Notes, Chess and Sudoku run two replicas each. Chess stores all
 match/guest/view state and puzzle progress in PostgreSQL; no sticky routing or
 Chess Valkey database is needed. Its first release requires the explicit
 [legacy cutover and rollback procedure](docs/operations.md#chess-cutover-and-rollback).
+Sudoku backs random games and collection attempts with PostgreSQL. See
+[Sudoku release preparation](docs/operations.md#sudoku-release).
 
 On first start, read the gateway's `bootstrap.token_created` log event and use its
 `bootstrap_token` at your auth URL to create the administrator and enroll a passkey.
@@ -106,13 +108,13 @@ a SQL readiness check. Read the [upgrade and recovery procedure](docs/operations
 before running it; a normal deployment does not migrate database files.
 
 The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
-(default `./landing-apps.json`). The example lists Files, Notes, Chess, and Logs; use an empty
+(default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, and Logs; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
-for an existing Swarm deployment; rename `landing_apps_v4` in both config declaration
+for an existing Swarm deployment; rename `landing_apps_v5` in both config declaration
 and service reference before deploying another changed file. The Logs link is visible
 to everyone on the public homepage; gateway admin authorization protects access to Dozzle.
-`DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes and Chess. Gateway
+`DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes, Chess and Sudoku. Gateway
 uses the public apex for `LANDING_ORIGIN` and Home for `HOME_ORIGIN`, so its logo
 returns signed-out visitors to the public landing page.
 
@@ -124,7 +126,7 @@ header copying, with no URI rewriting. Home verifies PASETO request identity and
 renders a personal welcome plus gateway device/session links; health probes use
 the private port.
 Gateway `HOME_ORIGIN` makes Home the direct sign-in destination while pending
-app SSO flows retain their return destination. Files, Notes and Chess use Home for
+app SSO flows retain their return destination. Files, Notes, Chess and Sudoku use Home for
 `LANDING_ORIGIN`; Gateway uses the public apex when signed out and HOME_ORIGIN
 when signed in. The apex stays public. Publish gateway/landing images supporting
 combined hostname routing and create Home DNS before rollout.

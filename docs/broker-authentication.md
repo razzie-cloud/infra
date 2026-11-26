@@ -3,7 +3,7 @@
 Use `make deploy` from infra (or the parent). The maintained helper renders the
 appropriate stack; do not deploy docker-stack.yml directly. `BROKER_AUTH_MODE`
 defaults explicitly to token. Secure deployments require supporting published
-broker, gateway, Files and Notes images, the non-secret broker-clients.yml, and
+broker, gateway, Files, Notes, Chess and Sudoku images, the non-secret broker-clients.yml, and
 operator PKI inputs. Docker control-plane administrators remain trusted.
 
 ## Images and TLS
@@ -108,7 +108,7 @@ exact envelope before passing it from process memory to secret creation stdin.
 Broker token and master bytes never enter service specs, config files, labels,
 environment files or logs. Extra app database URIs deliberately enter service
 environments; keep this separate from core token handling. Client secrets mount
-at stable paths; Files/Notes mounts are readable only
+at stable paths. Files, Notes, Chess and Sudoku mounts are readable only
 by UID/GID 10001. No master is mounted into applications.
 
 For a fresh secure stack, broker policy/key/TLS readiness converges before consumers

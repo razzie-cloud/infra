@@ -24,6 +24,11 @@ clients:
     allow:
       - adapter: postgres
         instance: chess
+  sudoku:
+    generation: 1
+    allow:
+      - adapter: postgres
+        instance: sudoku
   # Retained for the legacy RazChess rollback window; never used by Chess.
   razchess:
     generation: 1

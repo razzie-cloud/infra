@@ -26,7 +26,7 @@
   Tags match published Git tags exactly,
   including any `v` prefix. Images must be published before deployment; changing
   a service checkout does not publish them.
-- PostgreSQL, Valkey, and the broker use the `internal` overlay. Gateway, Files, Notes,
+- PostgreSQL, Valkey, the broker and Stockfish use the `internal` overlay. Gateway, Files, Notes,
   Chess, Sudoku and GeoIP join `internal` and `web`; Caddy, Dozzle, whoami, UUID,
   0x40hues, and the public landing service join `web`. Only Caddy publishes
   ingress ports (80/443). Keep databases and broker APIs private.
@@ -76,6 +76,15 @@
   removed, but deployment never prunes the old service: explicitly stop it at
   authorized cutover before the new service owns chess.<DOMAIN>. Preserve the
   old configuration and read the cutover/rollback procedure in operations.md.
+- Stockfish is a private core worker built from Chess's `Dockerfile.bot`; its
+  `ghcr.io/razzie-cloud/chess-stockfish` image uses the same `CHESS_IMAGE_TAG` as
+  Chess. Publish both companion images before deployment. Keep one worker replica,
+  stop-first updates, 1.25 CPU / 512 MiB limits, the internal-only network and no
+  Caddy labels/host ports. `chess_bot_token` is generated/reused by the deploy helper
+  and mounted UID/GID 10001, mode 0400 into both services through `BOT_TOKEN_FILE`.
+  Never put its raw value in `.env` or rendered configuration. Export
+  `CHESS_BOT_QUEUE_SIZE` through Make; retain bot-secret support in broker none mode.
+  Read docs/operations.md#chess-stockfish-worker for endpoint/readiness details.
 - Caddy configuration uses service deployment labels. Keep every files management path,
   including `/_auth/callback`, behind forward auth. Strip incoming identity
   headers before authentication and copy verified identity headers from the
@@ -111,7 +120,7 @@
   stack `razzie-cloud`. The Makefile loads `.env` (overridable with `ENV_FILE`)
   and exports settings; command-line Make assignments take precedence. The
   script validates configuration before creating missing external
-  `postgres_password` and `valkey_password` secrets and preserves existing ones.
+  `postgres_password`, `valkey_password` and `chess_bot_token` secrets and preserves existing ones.
   It passes `--with-registry-auth` so nodes can pull operator-selected private images.
   Do not expose credentials or remove secrets, volumes, or obsolete services incidentally.
 - Notes uses two replicas with broker PostgreSQL and River jobs. Users add S3
@@ -186,7 +195,8 @@ Scoped broker deployment defaults to BROKER_AUTH_MODE=token. Read
 policy or secret lifecycle. deploy.sh delegates to Go; make config validates
 rendered references and the actual Swarm stack schema offline; deploy validates
 policy with the selected broker image. Normalize Compose-only null command fields,
-dependency maps and string published ports before Swarm validation. Swarm resource
+dependency maps, string octal mount modes, numeric CPU limits and string published
+ports before Swarm validation. Swarm resource
 names must fit its 64-character limit; retain existing valid names when shortening
 long identities. Convergence normalizes only Docker's service/task default-field
 differences while keeping application configuration and credentials exact.

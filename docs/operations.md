@@ -76,6 +76,41 @@ for the new auth hostname.
 Back up PostgreSQL: files stores
 credentials and crypt passwords there; object data stays in S3.
 
+## Chess Stockfish worker
+
+Core deployment includes a private `stockfish` service and enables bot play in
+both Chess replicas. Publish a Chess release containing the bot integration:
+its release workflow builds `ghcr.io/razzie-cloud/chess` and the companion
+`ghcr.io/razzie-cloud/chess-stockfish` from `Dockerfile.bot` at the same tag.
+Select that `CHESS_IMAGE_TAG` in `.env`. The existing parent `make latest-tags`
+selects this shared release tag; preflight must be able to pull **both** images
+before deployment creates secrets or changes services.
+
+`make deploy` generates the missing external `chess_bot_token` secret using 32
+random bytes encoded as 64 hex characters. It passes the value to Docker on stdin,
+never in command arguments or rendered configuration, and preserves an existing
+secret on every redeploy. An operator-provisioned secret with that name is also
+reused; it must contain a random printable token of at least 32 characters.
+Unlike local Compose's `CHESS_BOT_TOKEN`, the production credential is not stored
+in `.env`. No manual token copying is needed. Both containers mount this secret
+with UID/GID 10001 and mode 0400 and use `BOT_TOKEN_FILE` to read it. Bot-token
+creation and mounting also apply in explicit broker `none` mode; the bot
+credential is independent of broker credentials.
+
+The worker runs one replica, one search at a time, with hard limits of 1.25 CPU
+and 512 MiB. Stop-first updates avoid overlapping worker tasks during replacement.
+`CHESS_BOT_QUEUE_SIZE` (default 8, range 1–32) controls accepted jobs including the
+current turn. Set it in `.env` or use a Make override. Rejected/lost jobs retry
+from Chess's PostgreSQL outbox; worker replacement can safely discard its RAM
+queue. The helper waits for the worker's readiness alongside the other apps.
+
+The worker joins only `internal`, has no published port or Caddy labels, and uses
+`http://chess:8082/bot/moves` for callbacks. Chess calls
+`http://stockfish:8080/jobs`; port 8082 is never routed through the browser hosts.
+Do not expose either endpoint publicly. The worker needs no broker grant,
+database, persistence volume or DNS record. See the Chess repository's
+`docs/plans/2026-11-26-stockfish-bot.md` for the API and match-state contract.
+
 ## PostgreSQL major upgrade
 
 `make postgres-upgrade` supports the standard local-volume Alpine PostgreSQL

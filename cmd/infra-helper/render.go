@@ -35,6 +35,23 @@ func (d *deployment) compose(files ...string) object {
 			}
 		}
 		delete(m, "depends_on")
+		// Compose preserves octal modes as strings; Swarm requires numeric modes.
+		for _, kind := range []string{"secrets", "configs"} {
+			for _, mount := range arr(m[kind]) {
+				if mode, ok := obj(mount)["mode"].(string); ok {
+					n, err := strconv.ParseUint(mode, 0, 32)
+					must(err)
+					obj(mount)["mode"] = n
+				}
+			}
+		}
+		// Compose emits numeric CPU limits; Swarm's stack schema requires strings.
+		for _, kind := range []string{"limits", "reservations"} {
+			resources := obj(obj(obj(m["deploy"])["resources"])[kind])
+			if cpus, ok := resources["cpus"]; ok {
+				resources["cpus"] = str(cpus)
+			}
+		}
 		for _, v := range arr(m["ports"]) {
 			p, ok := v.(map[string]any)
 			if ok {

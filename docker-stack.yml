@@ -5,6 +5,8 @@ secrets:
     external: true
   valkey_password:
     external: true
+  chess_bot_token:
+    external: true
 
 networks:
   web:
@@ -232,6 +234,16 @@ services:
       ORIGIN: https://chess.${DOMAIN:-razzie.cloud}
       SHARE_ORIGIN: https://shared-chess.${DOMAIN:-razzie.cloud}
       LANDING_ORIGIN: https://home.${DOMAIN:-razzie.cloud}
+      BOT_URL: http://stockfish:8080/jobs
+      BOT_WEBHOOK_URL: http://chess:8082/bot/moves
+      BOT_PORT: "8082"
+      BOT_TOKEN_FILE: /run/secrets/chess_bot_token
+    secrets:
+      - source: chess_bot_token
+        target: chess_bot_token
+        uid: "10001"
+        gid: "10001"
+        mode: 0400
     healthcheck:
       test: ["CMD", "/usr/local/bin/chess", "healthcheck"]
       interval: 10s
@@ -267,6 +279,40 @@ services:
         caddy_1.route.7_handle: /static/*
         caddy_1.route.7_handle.reverse_proxy: "{{upstreams 8080}}"
         caddy_1.route.8_handle.respond: "404"
+      restart_policy:
+        condition: on-failure
+
+  stockfish:
+    # Companion image built from Chess's Dockerfile.bot at the same release tag.
+    image: ghcr.io/razzie-cloud/chess-stockfish:${CHESS_IMAGE_TAG:?Set CHESS_IMAGE_TAG in infra/.env}
+    environment:
+      BOT_WEBHOOK_URL: http://chess:8082/bot/moves
+      BOT_TOKEN_FILE: /run/secrets/chess_bot_token
+      BOT_QUEUE_SIZE: ${CHESS_BOT_QUEUE_SIZE:-8}
+    secrets:
+      - source: chess_bot_token
+        target: chess_bot_token
+        uid: "10001"
+        gid: "10001"
+        mode: 0400
+    read_only: true
+    cap_drop: [ALL]
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/stockfish-server", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.25"
+          memory: 512M
+      update_config:
+        order: stop-first
       restart_policy:
         condition: on-failure
 

@@ -93,6 +93,14 @@ Chess Valkey database is needed. Its first release requires the explicit
 Sudoku backs random games and collection attempts with PostgreSQL. See
 [Sudoku release preparation](docs/operations.md#sudoku-release).
 
+Chess's release workflow also publishes `ghcr.io/razzie-cloud/chess-stockfish`
+with the same `CHESS_IMAGE_TAG`. Publish both images before deploying a bot-capable
+release. The core stack runs one private worker with a bounded queue and a hard
+1.25 CPU / 512 MiB limit. `make deploy` automatically creates or reuses the
+`chess_bot_token` Docker secret and mounts it into both services; no raw bot token
+goes in `.env`. `CHESS_BOT_QUEUE_SIZE` optionally changes the default capacity of
+eight jobs. See [Stockfish operations](docs/operations.md#chess-stockfish-worker).
+
 On first start, read the gateway's `bootstrap.token_created` log event and use its
 `bootstrap_token` at your auth URL to create the administrator and enroll a passkey.
 Open your Files URL to connect S3 storage. Back up PostgreSQL: it contains accounts,

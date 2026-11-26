@@ -132,7 +132,7 @@ func (d *deployment) execute(check bool) {
 		fail("Refusing to downgrade an enforcing installation to none")
 	}
 	d.announce("prepare reusable resources")
-	for _, name := range []string{"postgres_password", "valkey_password"} {
+	for _, name := range []string{"postgres_password", "valkey_password", "chess_bot_token"} {
 		if d.docker.inspect("secret", name) == nil {
 			d.docker.input([]byte(fmt.Sprintf("%x", random(32))), "secret", "create", name, "-")
 		}
@@ -315,7 +315,7 @@ func (d *deployment) acceptance(final object, readinessOnly bool) {
 		probe = append(probe, "--readiness-only")
 	}
 	var ready []string
-	for _, name := range []string{"access-gateway", "files", "notes", "chess", "sudoku"} {
+	for _, name := range []string{"access-gateway", "files", "notes", "chess", "stockfish", "sudoku"} {
 		s := obj(obj(final["services"])[name])
 		if len(s) == 0 || str(obj(s["deploy"])["replicas"]) == "0" {
 			continue

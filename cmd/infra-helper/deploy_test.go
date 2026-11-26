@@ -47,7 +47,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.policy = object{"version": 1, "deployment_id": "test-deploy", "key_id": "k1", "accepted_key_ids": []any{"k1"}, "clients": clients}
 	services := object{}
-	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "chess", "sudoku", "postgres", "valkey"} {
+	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "chess", "stockfish", "sudoku", "postgres", "valkey"} {
 		services[name] = object{"image": "test/" + name + ":selected", "environment": object{}, "deploy": object{"replicas": 1}}
 	}
 	at(obj(services["database-broker"]), "healthcheck")["test"] = []any{"CMD", "/database-broker", "healthcheck"}
@@ -156,7 +156,7 @@ func TestRedeployAndPolicyEdits(t *testing.T) {
 	equal(t, obj(broker["environment"])["HEALTH_PORT"], "8081")
 	equal(t, obj(broker["environment"])["TLS_CERT_FILE"], "/run/configs/broker_cert.pem")
 	lengths := f.lengths()
-	if len(lengths) != 10 || kindCount(f.state, "master") != 1 {
+	if len(lengths) != 11 || kindCount(f.state, "master") != 1 {
 		t.Fatal("unexpected initial secrets")
 	}
 	count := generationCount(f.state)
@@ -179,6 +179,65 @@ func TestRedeployAndPolicyEdits(t *testing.T) {
 		equal(t, v, "ssh-custom-manager")
 	}
 }
+
+func TestChessBotSecretLifecycle(t *testing.T) {
+	for _, mode := range []string{"token", "none"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newFixture(t)
+			f.env["BROKER_AUTH_MODE"] = mode
+			base := obj(f.state["base"])
+			for _, service := range []string{"chess", "stockfish"} {
+				at(obj(obj(base["services"])[service]), "environment")["BOT_TOKEN_FILE"] = "/run/secrets/chess_bot_token"
+				mountSecret(base, service, "chess_bot_token", "chess_bot_token", "chess_bot_token", 10001)
+			}
+			f.execute(true)
+			for _, service := range []string{"chess", "stockfish"} {
+				s := obj(obj(f.final()["services"])[service])
+				equal(t, obj(s["environment"])["BOT_TOKEN_FILE"], "/run/secrets/chess_bot_token")
+				if obj(s["environment"])["BOT_TOKEN"] != nil {
+					t.Fatal("inline bot credential")
+				}
+				mounts := 0
+				for _, value := range arr(s["secrets"]) {
+					m := obj(value)
+					if m["source"] == "chess_bot_token" {
+						equal(t, m["target"], "chess_bot_token")
+						equal(t, m["uid"], "10001")
+						equal(t, m["mode"], 0400)
+						mounts++
+					}
+				}
+				equal(t, mounts, 1)
+			}
+			secret := clone(obj(obj(f.state["secret"])["chess_bot_token"]))
+			if str(secret["ID"]) == "" {
+				t.Fatal("bot secret was not created")
+			}
+			// The bot token is independent of broker auth and uses 32 random bytes
+			// encoded as 64 printable characters, passed to Docker only on stdin.
+			creates := 0
+			for _, command := range arr(f.state["commands"]) {
+				a := arr(command)
+				if len(a) >= 3 && a[0] == "secret" && a[1] == "create" && a[2] == "chess_bot_token" {
+					equal(t, a, []any{"secret", "create", "chess_bot_token", "-"})
+					creates++
+				}
+			}
+			equal(t, creates, 1)
+			equal(t, f.lengths()[2], 64)
+			lengths := f.lengths()
+			f.execute(true)
+			equal(t, obj(f.state["secret"])["chess_bot_token"], secret)
+			equal(t, f.lengths(), lengths)
+			// Preserve an operator-provisioned token even if it predates the helper.
+			f = newFixture(t)
+			f.env["BROKER_AUTH_MODE"] = mode
+			at(f.state, "secret")["chess_bot_token"] = object{"ID": "operator-bot-token", "Spec": object{"Labels": object{}}}
+			f.execute(true)
+			equal(t, obj(obj(f.state["secret"])["chess_bot_token"])["ID"], "operator-bot-token")
+		})
+	}
+}
 func TestGenerationFailuresAndRetry(t *testing.T) {
 	f := newFixture(t)
 	for _, failure := range []string{"fail_generator", "truncate_generator", "interrupt_generator"} {
@@ -189,7 +248,7 @@ func TestGenerationFailuresAndRetry(t *testing.T) {
 	}
 	f.execute(true)
 	equal(t, kindCount(f.state, "master"), 1)
-	equal(t, len(f.lengths()), 10)
+	equal(t, len(f.lengths()), 11)
 }
 func TestLongNamesPreserveIdentities(t *testing.T) {
 	f := newFixture(t)
@@ -225,6 +284,12 @@ func TestComposeNormalization(t *testing.T) {
 	obj(s["database-broker"])["depends_on"] = object{"postgres": object{"condition": "service_started", "required": true}}
 	obj(s["postgres"])["command"] = []any{}
 	obj(s["postgres"])["ports"] = []any{object{"target": 5432, "published": "15432", "mode": "host"}}
+	obj(s["stockfish"])["secrets"] = []any{object{"source": "chess_bot_token", "mode": "0400"}}
+	obj(s["stockfish"])["configs"] = []any{object{"source": "worker_config", "mode": "0444"}}
+	at(obj(s["stockfish"]), "deploy")["resources"] = object{
+		"limits":       object{"cpus": 1.25, "memory": "536870912"},
+		"reservations": object{"cpus": 0.5},
+	}
 	f.execute(true)
 	final := obj(f.final()["services"])
 	for _, k := range []string{"entrypoint", "command", "depends_on"} {
@@ -234,6 +299,12 @@ func TestComposeNormalization(t *testing.T) {
 	}
 	equal(t, obj(final["postgres"])["command"], []any{})
 	equal(t, obj(final["postgres"])["ports"], []any{object{"target": 5432, "published": 15432, "mode": "host"}})
+	equal(t, obj(final["stockfish"])["secrets"], []any{object{"source": "chess_bot_token", "mode": 0400}})
+	equal(t, obj(final["stockfish"])["configs"], []any{object{"source": "worker_config", "mode": 0444}})
+	equal(t, obj(obj(final["stockfish"])["deploy"])["resources"], object{
+		"limits":       object{"cpus": "1.25", "memory": "536870912"},
+		"reservations": object{"cpus": "0.5"},
+	})
 }
 func TestShellEscapesOnce(t *testing.T) {
 	f := newFixture(t)
@@ -348,7 +419,7 @@ func TestPartialClientRetry(t *testing.T) {
 	equal(t, kindCount(f.state, "token"), 2)
 	delete(f.state, "fail_client")
 	f.execute(true)
-	equal(t, len(f.lengths()), 10)
+	equal(t, len(f.lengths()), 11)
 }
 
 func TestBoardGameBrokerMountsAndReplicaReadiness(t *testing.T) {
@@ -418,7 +489,7 @@ func TestLostReplacedMaster(t *testing.T) {
 	original["ID"] = "replacement"
 	obj(f.state["secret"])[master] = original
 	f.execute(false)
-	equal(t, len(f.lengths()), 10)
+	equal(t, len(f.lengths()), 11)
 }
 func TestRotationRevocation(t *testing.T) {
 	f := newFixture(t)
@@ -483,7 +554,7 @@ func TestNoneMode(t *testing.T) {
 	f.env["BROKER_CA_FILE"] = "/missing"
 	f.env["BROKER_TLS_KEY_SECRET"] = ""
 	f.execute(true)
-	equal(t, len(f.lengths()), 2)
+	equal(t, len(f.lengths()), 3)
 	equal(t, kindCount(f.state, "master"), 0)
 	if strings.Contains(string(encode(f.final())), "--token-file") {
 		t.Fatal("none mode token mount")

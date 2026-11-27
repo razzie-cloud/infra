@@ -29,7 +29,7 @@ clients:
     allow:
       - adapter: postgres
         instance: sudoku
-  # Retained for the legacy RazChess rollback window; never used by Chess.
+  # Public RazChess uses its own Valkey instance, separate from core Chess.
   razchess:
     generation: 1
     allow:

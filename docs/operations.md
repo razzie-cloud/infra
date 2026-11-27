@@ -7,7 +7,7 @@ See the [README](../README.md) for prerequisites and first deployment, and
 
 Copy `.env.example` to `.env` and set the seven platform service image tags to
 published releases. The example contains third-party image tags and operator defaults;
-UUID, GeoIP and 0x40hues live in `extra/`, with fixed defaults and optional image tag overrides.
+RazChess, UUID, GeoIP and 0x40hues live in `extra/`, with fixed defaults and optional image tag overrides.
 Other image tags must be supplied explicitly. Keep platform release selections
 in the ignored `.env` rather than updating stack files or documentation for each release.
 Set `LANDING_IMAGE_TAG` to a published `ghcr.io/razzie-cloud/landing` image built
@@ -16,7 +16,7 @@ covers building and publishing it. Page and logo updates need a new image tag;
 Swarm does not build images or read this checkout's assets from a bind mount.
 In a parent Razzie Cloud checkout, `make latest-tags` discovers remote stable platform
 releases and initializes or updates this file automatically. It does not query
-UUID, GeoIP or 0x40hues remotes or change their overrides.
+RazChess, UUID, GeoIP or 0x40hues remotes or change their overrides.
 Discovery includes `LANDING_IMAGE_TAG`, `CHESS_IMAGE_TAG` and `SUDOKU_IMAGE_TAG` from their independent
 repositories. Every platform remote needs a published stable release before tag
 selection can succeed; one failure preserves the selected environment file.
@@ -347,15 +347,17 @@ publish a Landing image with that icon before selecting it for rollout.
 Validate the core and extra stack/helper checks before any separately authorized
 rollout. Source changes and successful config validation do not deploy anything.
 
-The old `<STACK_NAME>_razchess` service owns the same `chess.<DOMAIN>` hostname.
-`extra/razchess.yml` is removed from discovered extras, but deployment does not
-prune an old running service. At authorized cutover, record/back up its service
-spec and Valkey data, explicitly stop/remove the old service, then deploy the new
-core Chess service. Do not let both services advertise the hostname. Preserve
-the old service configuration/image and its existing `razchess` broker grant and
-Valkey data during the verification/rollback window. Other broker clients and
-Valkey instances remain untouched. Remove the legacy grant only after rollback
-is no longer required.
+Public RazChess remains hosted by `extra/razchess.yml` at `razchess.<DOMAIN>`,
+without gateway authentication. It keeps the `<STACK_NAME>_razchess` service name,
+its existing `razchess` broker grant and Valkey data, and one replica because
+active game sessions are held in memory. `RAZCHESS_IMAGE_TAG` optionally overrides
+its image tag independently of core Chess.
+
+An older running RazChess service may still advertise `chess.<DOMAIN>`. At
+authorized cutover, record/back up its service spec and Valkey data, point
+`razchess.<DOMAIN>` DNS at the Caddy ingress host, and run `make deploy-extra`
+to move its route before deploying core Chess. Do not let both services advertise
+`chess.<DOMAIN>`. Keep the RazChess service, grant and data for continued hosting.
 
 Back up the complete new Chess PostgreSQL database: active and archived matches,
 moves, capabilities/sessions, creation tombstones, puzzle editions/definitions,
@@ -370,9 +372,9 @@ automatically. Preserving those rooms needs an explicit offline importer and an
 ownership/guest-seat assignment procedure before cutover. Never assign rooms to
 cloud users implicitly. New Chess matches/progress do not synchronize back.
 
-Rollback removes the new hostname advertisement and restores the preserved
-legacy service/route while keeping all new Chess PostgreSQL data intact. Use
-only one hostname owner at a time. Restoring an old binary is not a schema
+Rollback can restore the preserved legacy route after removing the new Chess
+hostname advertisement, while keeping all new Chess PostgreSQL data intact.
+Use only one hostname owner at a time. Restoring an old binary is not a schema
 rollback; schema downgrades require a separate tested procedure.
 
 ## UUID and GeoIP

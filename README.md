@@ -4,7 +4,7 @@ Deploy the Razzie Cloud platform with Docker Swarm and Caddy-managed HTTPS. The 
 includes access-gateway for passkey sign-in, database-broker for provisioning,
 Files for S3 storage, Notes for Markdown and search, Chess for private matches and
 puzzles, Sudoku for private games and puzzle collections, PostgreSQL, Valkey,
-administrator-only Dozzle logs, and a whoami demo. Public UUID, GeoIP and
+administrator-only Dozzle logs, and a whoami demo. Public RazChess, UUID, GeoIP and
 0x40hues definitions live separately in `extra/`. Optional
 [NixOS configuration](nixos/README.md) prepares the host.
 
@@ -33,13 +33,13 @@ image selections in this ignored file. In the parent checkout, `make latest-tags
 selects stable tags for the gateway, broker, Files, Notes, Chess, Sudoku and landing, including
 `LANDING_IMAGE_TAG`. Confirm their images are published before deploying. See the
 landing [build instructions](https://github.com/razzie-cloud/landing#releases).
-UUID, GeoIP and 0x40hues use fixed defaults in `extra/*.yml`; their
+RazChess, UUID, GeoIP and 0x40hues use fixed defaults in `extra/*.yml`; their
 image tag variables in `.env.example` allow explicit overrides and are left
 unchanged by `make latest-tags`.
 
 By default, the stack uses `razzie.cloud`, `auth.razzie.cloud`, `files.razzie.cloud`,
 `home.razzie.cloud`, `notes.razzie.cloud`, `shared-files.razzie.cloud`, `logs.razzie.cloud`, `whoami.razzie.cloud`,
-`chess.razzie.cloud`, `shared-chess.razzie.cloud`, `sudoku.razzie.cloud`, `uuid.razzie.cloud`, `geoip.razzie.cloud`, and `hues.razzie.cloud`.
+`chess.razzie.cloud`, `shared-chess.razzie.cloud`, `sudoku.razzie.cloud`, `razchess.razzie.cloud`, `uuid.razzie.cloud`, `geoip.razzie.cloud`, and `hues.razzie.cloud`.
 Set `DOMAIN=example.com` in `.env` to use another base hostname (no scheme, port,
 or trailing slash). It defaults to `razzie.cloud` and updates all Caddy host labels,
 service origins, the passkey relying-party ID, the gateway allowlist, and homepage

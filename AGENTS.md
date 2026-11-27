@@ -18,7 +18,7 @@
   `extra/*.yml`/`extra/*.yaml` files, discovered by `make config-extra` and
   `make deploy-extra`. Both use the same stack without pruning. Platform
   and third-party image tags are required environment variables. The extra
-  UUID, GeoIP, and 0x40hues apps use fixed extra YAML defaults with optional overrides;
+  RazChess, UUID, GeoIP, and 0x40hues apps use fixed extra YAML defaults with optional overrides;
   `make latest-tags` must not query their remotes or replace those overrides.
   Keep variable names synchronized with `.env.example` and the Makefile exports.
   Store other release selections in ignored `.env`; keep other current versions
@@ -27,7 +27,7 @@
   including any `v` prefix. Images must be published before deployment; changing
   a service checkout does not publish them.
 - PostgreSQL, Valkey, the broker and Stockfish use the `internal` overlay. Gateway, Files, Notes,
-  Chess, Sudoku and GeoIP join `internal` and `web`; Caddy, Dozzle, whoami, UUID,
+  Chess, Sudoku, RazChess and GeoIP join `internal` and `web`; Caddy, Dozzle, whoami, UUID,
   0x40hues, and the public landing service join `web`. Only Caddy publishes
   ingress ports (80/443). Keep databases and broker APIs private.
 - `make postgres-upgrade` is an explicit maintenance operation, never validation.
@@ -67,15 +67,18 @@
 - UUID, GeoIP, and 0x40hues retain public routes without forward auth. GeoIP
   receives its own broker-managed Valkey URI through deploy-extra; UUID and
   0x40hues need no database. Preserve external core network references.
+- Public RazChess lives in `extra/razchess.yml` at `razchess.<DOMAIN>` without
+  forward auth, using its existing `razchess` broker grant and Valkey data.
+  Keep one replica because active game sessions are held in memory.
 - Chess is a core PostgreSQL-backed service with two replicas and no affinity.
   Every signed-in path uses ordinary gateway forward auth and signed assertions.
   The separate shared-chess host admits only /g, /guest-sessions, /play/*,
   /watch/* and /static/*; all other paths return 404. It ignores identity headers
   and has no authenticated callback route. No Chess Valkey grant is needed.
-  Keep the legacy razchess grant/data for the rollback window. Its extra YAML is
-  removed, but deployment never prunes the old service: explicitly stop it at
-  authorized cutover before the new service owns chess.<DOMAIN>. Preserve the
-  old configuration and read the cutover/rollback procedure in operations.md.
+  RazChess remains hosted separately at razchess.<DOMAIN>. When upgrading from
+  its old chess.<DOMAIN> route, deploy extras first to move that hostname
+  advertisement before deploying core Chess. Preserve its Valkey data and grant;
+  read the cutover/rollback procedure in operations.md.
 - Stockfish is a private core worker built from Chess's `Dockerfile.bot`; its
   `ghcr.io/razzie-cloud/chess-stockfish` image uses the same `CHESS_IMAGE_TAG` as
   Chess. Publish both companion images before deployment. Keep one worker replica,

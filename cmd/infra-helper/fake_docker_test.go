@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -248,6 +249,24 @@ func fakeDocker() int {
 		return output(nil, 0)
 	case a[0] == "exec":
 		if len(a) > 2 && a[2] == "curl" {
+			if s["real_curl"] == true {
+				output(nil, 0)
+				args := append([]string(nil), a[3:]...)
+				for i, arg := range args {
+					switch arg {
+					case "/ca.pem":
+						args[i] = os.Getenv("TEST_CURL_CA_FILE")
+					case "token@/run/secrets/razchess":
+						args[i] = "token@" + os.Getenv("TEST_CURL_TOKEN_FILE")
+					}
+				}
+				cmd := exec.Command("curl", args...)
+				cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+				if cmd.Run() != nil {
+					return 1
+				}
+				return 0
+			}
 			if s["fail_fetch"] == true {
 				return output("sensitive-partial-uri", 1)
 			}

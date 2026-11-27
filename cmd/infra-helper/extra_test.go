@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/pem"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,10 +58,10 @@ func TestExtraDeployment(t *testing.T) {
 					continue
 				}
 				command := string(encode(a))
-				if mode == "token" && (!strings.Contains(command, "--cacert") || !strings.Contains(command, "--expand-header") || !strings.Contains(command, "https://database-broker:8443")) {
+				if mode == "token" && (!strings.Contains(command, "--cacert") || !strings.Contains(command, "--expand-url") || !strings.Contains(command, "https://database-broker:8443")) {
 					t.Fatal("missing verified, authenticated fetch")
 				}
-				if mode == "none" && (strings.Contains(command, "--expand-header") || !strings.Contains(command, "http://database-broker:8080")) {
+				if mode == "none" && (strings.Contains(command, "--expand-url") || !strings.Contains(command, "http://database-broker:8080")) {
 					t.Fatal("invalid none-mode fetch")
 				}
 			}
@@ -74,6 +77,47 @@ func TestExtraPostgres(t *testing.T) {
 	f.execute(true)
 	f.execute(true, "--extra")
 	equal(t, obj(obj(obj(f.final()["services"])["razchess"])["environment"])["DATABASE_URL"], "postgres://user:password@postgres:5432/chess_archive")
+}
+
+// Use real curl against the broker's query-auth contract, with a disposable TLS server.
+func TestExtraCurlAuthentication(t *testing.T) {
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("curl 8.3+ unavailable")
+	}
+	for _, authorized := range []bool{true, false} {
+		t.Run(str(authorized), func(t *testing.T) {
+			f := extraFixture(t)
+			const token = "test-token+&?#"
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				if !authorized || r.URL.Path != "/v1/instances/valkey/razchess/uri" || len(q["client"]) != 1 || q.Get("client") != "razchess" || len(q["token"]) != 1 || q.Get("token") != token || r.Header.Get("Authorization") != "" {
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
+				w.Header().Set("Content-Type", "text/uri-list")
+				_, _ = w.Write([]byte("redis://user:p$word@valkey:6379/2"))
+			}))
+			defer server.Close()
+			ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+			must(os.WriteFile(f.env["BROKER_CA_FILE"], ca, 0600))
+			f.env["BROKER_ORIGIN"] = server.URL
+			f.env["TEST_CURL_CA_FILE"] = f.env["BROKER_CA_FILE"]
+			f.env["TEST_CURL_TOKEN_FILE"] = filepath.Join(f.dir, "curl-token")
+			must(os.WriteFile(f.env["TEST_CURL_TOKEN_FILE"], []byte(" \n"+token+"\n"), 0600))
+			f.execute(true)
+			f.state["real_curl"] = true
+			before := len(arr(f.state["deploys"]))
+			output := f.execute(authorized, "--extra")
+			if strings.Contains(output, token) || strings.Contains(string(encode(f.state)), token) {
+				t.Fatal("fetch retained the token in output or Docker arguments")
+			}
+			if authorized {
+				equal(t, obj(obj(obj(f.final()["services"])["razchess"])["environment"])["REDIS_URI"], "redis://user:p$word@valkey:6379/2")
+			} else {
+				equal(t, len(arr(f.state["deploys"])), before)
+			}
+		})
+	}
 }
 
 func TestExtraFailureLeavesAppsUntouched(t *testing.T) {
@@ -155,7 +199,7 @@ func TestExtraYAMLRoundTrip(t *testing.T) {
 		t.Skip("Docker CLI unavailable")
 	}
 	files, err := filepath.Glob("../../extra/*.yml")
-	if err != nil || len(files) != 3 {
+	if err != nil || len(files) != 4 {
 		t.Fatal("missing extra YAML definitions")
 	}
 	dir := t.TempDir()
@@ -179,14 +223,14 @@ func TestExtraYAMLRoundTrip(t *testing.T) {
 	d := newDeployment(context.Background())
 	doc := d.compose(copied...)
 	bindings := extraBindings(doc)
-	equal(t, len(bindings), 1)
+	equal(t, len(bindings), 2)
 	for _, b := range bindings {
 		at(obj(obj(doc["services"])[b.service]), "environment")[b.variable] = "redis://user:p$$word@valkey:6379/2"
 	}
 	d.validateStack(doc)
 	stackFile(doc, func(path string) {
 		rendered := string(d.docker.call("stack", "config", "-c", path))
-		for _, expected := range []string{"roundtrip_internal", "roundtrip_web", "uuid.example.test", "geoip.example.test", "p$word", `--redis "$REDIS_URI"`} {
+		for _, expected := range []string{"roundtrip_internal", "roundtrip_web", "uuid.example.test", "geoip.example.test", "razchess.example.test", "p$word", `--redis "$REDIS_URI"`} {
 			if !strings.Contains(rendered, expected) {
 				t.Fatalf("rendered stack missing %q", expected)
 			}

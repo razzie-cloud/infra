@@ -177,8 +177,9 @@ func (d *deployment) fetchURI(cid string, b brokerBinding) string {
 	target := origin + "/v1/instances/" + b.adapter + "/" + b.instance + "/uri"
 	a := []string{"exec", cid, "curl", "--silent", "--fail", "--connect-timeout", "3", "--max-time", "10", "--retry", "2", "--retry-connrefused", "--retry-max-time", "25", "--max-filesize", "4096", "--header", "Accept: text/uri-list", "--write-out", "\n%{http_code}"}
 	if d.mode == "token" {
-		target += "?client=" + b.client
-		a = append(a, "--proto", "=https", "--cacert", "/ca.pem", "--variable", "token@/run/secrets/"+b.client, "--expand-header", "Authorization: Bearer {{token:trim}}")
+		// Match broker query authentication; curl reads and expands the mounted secret.
+		target += "?client=" + b.client + "&token={{token:trim:url}}"
+		a = append(a, "--proto", "=https", "--cacert", "/ca.pem", "--variable", "token@/run/secrets/"+b.client, "--expand-url")
 	}
 	a = append(a, target)
 	raw := string(d.docker.run(nil, false, 40*time.Second, a...))

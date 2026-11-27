@@ -17,6 +17,10 @@ The temporary fetcher uses `BROKER_FETCH_IMAGE` (curl 8.3+ with `/bin/sleep`),
 verified TLS and existing per-client Swarm token secrets. It joins only the
 internal overlay, runs on the selected manager with logging disabled, and is
 removed before app rollout. Fetch failure stops deployment before any app update.
+The broker authenticates `client` and `token` query parameters. The fetcher uses
+[curl variable expansion](https://curl.se/docs/manpage.html#--variable) to read
+the mounted token, trim it and URL-encode it inside the container; Docker exec
+arguments contain only the file path and URL template, never the token value.
 Only database URIs enter application environments and the private temporary stack
 file; broker tokens never do. Docker administrators can inspect these URIs.
 

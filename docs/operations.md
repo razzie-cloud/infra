@@ -109,7 +109,7 @@ The worker joins only `internal`, has no published port or Caddy labels, and use
 `http://stockfish:8080/jobs`; port 8082 is never routed through the browser hosts.
 Do not expose either endpoint publicly. The worker needs no broker grant,
 database, persistence volume or DNS record. See the Chess repository's
-`docs/plans/2026-11-26-stockfish-bot.md` for the API and match-state contract.
+`docs/stockfish.md` for the API and match-state contract.
 
 ## PostgreSQL major upgrade
 

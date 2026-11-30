@@ -114,6 +114,9 @@ func fakeDocker() int {
 		return output(nil, 0)
 	case a[0] == "run":
 		data := input()
+		if has("nats-init") {
+			return output(object{"config": "test NATS config\n", "broker": `{"operator_seed":"test-private-nats-seed"}`}, 0)
+		}
 		if has("validate-tls") {
 			if s["invalid_pki"] == true {
 				return output(nil, 1)
@@ -121,6 +124,13 @@ func fakeDocker() int {
 			return output(nil, 0)
 		}
 		return output(decode(data), 0)
+	case pair("volume", "inspect"):
+		if s["nats_volume_exists"] == true {
+			return output([]any{object{"Name": a[2]}}, 0)
+		}
+		return output(nil, 1)
+	case pair("volume", "ls"):
+		return output(nil, 0)
 	case a[0] == "secret" || a[0] == "config":
 		kind, op := a[0], a[1]
 		bucket := at(s, kind)

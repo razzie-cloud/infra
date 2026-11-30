@@ -1,13 +1,63 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
 	"time"
 )
+
+func (d *deployment) prepareNATS(base object) {
+	services := obj(base["services"])
+	if services["nats"] == nil {
+		return
+	}
+	secret := obj(obj(base["secrets"])["nats_broker"])
+	path := str(secret["file"])
+	if path == "" {
+		fail("NATS broker identity file is missing from the stack configuration")
+	}
+	dir := filepath.Dir(path)
+	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+		for _, name := range []string{"nats.conf", "broker.json"} {
+			info, err := os.Stat(filepath.Join(dir, name))
+			if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+				fail("NATS identity is incomplete; restore the original files in NATS_IDENTITY_DIR")
+			}
+		}
+		return
+	}
+	if d.docker.inspect("service", d.stack+"_nats") != nil ||
+		d.docker.inspect("volume", d.stack+"_nats_data") != nil ||
+		d.docker.inspect("config", d.stack+"_nats_config") != nil ||
+		d.docker.inspect("secret", d.stack+"_nats_broker") != nil {
+		fail("Swarm NATS already exists; restore its original files in NATS_IDENTITY_DIR")
+	}
+
+	image := str(obj(services["database-broker"])["image"])
+	raw := d.docker.run(nil, true, 90*time.Second, "run", "--rm", "--network", "none", "--read-only", "--log-driver", "none",
+		"--entrypoint", "/database-broker", image, "nats-init", "-")
+	var identity struct {
+		Config string `json:"config"`
+		Broker string `json:"broker"`
+	}
+	if err := json.Unmarshal(raw, &identity); err != nil || identity.Config == "" || !json.Valid([]byte(identity.Broker)) {
+		fail("Selected broker image did not generate a valid NATS identity")
+	}
+	must(os.MkdirAll(filepath.Dir(dir), 0700))
+	temp, err := os.MkdirTemp(filepath.Dir(dir), ".nats-*")
+	must(err)
+	defer os.RemoveAll(temp)
+	must(os.WriteFile(filepath.Join(temp, "nats.conf"), []byte(identity.Config), 0644))
+	must(os.WriteFile(filepath.Join(temp, "broker.json"), []byte(identity.Broker), 0600))
+	must(os.Rename(temp, dir))
+}
 
 func taskSpec(spec object) object {
 	s := clone(spec)
@@ -132,6 +182,7 @@ func (d *deployment) execute(check bool) {
 		fail("Refusing to downgrade an enforcing installation to none")
 	}
 	d.announce("prepare reusable resources")
+	d.prepareNATS(base)
 	for _, name := range []string{"postgres_password", "valkey_password", "chess_bot_token"} {
 		if d.docker.inspect("secret", name) == nil {
 			d.docker.input([]byte(fmt.Sprintf("%x", random(32))), "secret", "create", name, "-")
@@ -150,17 +201,24 @@ func (d *deployment) execute(check bool) {
 	d.configs["cert"] = d.config("cert", d.cert)
 	d.prepareTokens(str(obj(obj(base["services"])["database-broker"])["image"]), d.manager)
 	final := d.render(base, "")
+	brokerServices := []string{"database-broker"}
+	// Start any missing backends before the broker-only stage checks readiness.
+	for _, name := range []string{"postgres", "valkey", "nats"} {
+		if obj(base["services"])[name] != nil && d.docker.inspect("service", d.stack+"_"+name) == nil {
+			brokerServices = append(brokerServices, name)
+		}
+	}
 	if previous != nil && !enforced {
 		fmt.Println("Migrating existing tokenless deployment; exposure remains until enforcement cutover.")
 		interim := d.render(base, "none")
 		b := obj(obj(interim["services"])["database-broker"])
 		at(b, "environment")["LEGACY_HTTP_PORT"] = "8080"
 		delete(at(at(b, "deploy"), "labels"), label+"enforced")
-		d.rollout(interim, "legacy broker TLS preparation", []string{"database-broker"})
+		d.rollout(interim, "legacy broker TLS preparation", brokerServices)
 		d.rollout(interim, "authenticated consumer migration", nil)
 		d.rollout(final, "enable broker enforcement", nil)
 	} else {
-		d.rollout(final, "broker policy and key rollout", []string{"database-broker"})
+		d.rollout(final, "broker policy and key rollout", brokerServices)
 		d.rollout(final, "consumer rollout", nil)
 	}
 	d.announce("enforcement active; verify scoped access")

@@ -7,6 +7,8 @@ secrets:
     external: true
   chess_bot_token:
     external: true
+  nats_broker:
+    file: ${NATS_IDENTITY_DIR:-./.local/nats}/broker.json
 
 networks:
   web:
@@ -18,6 +20,7 @@ networks:
 volumes:
   postgres_data:
   valkey_data:
+  nats_data:
   caddy_data:
   caddy_config:
   dozzle_data:
@@ -25,6 +28,8 @@ volumes:
 configs:
   landing_apps_v5:
     file: ${LANDING_APPS_FILE:-./landing-apps.json}
+  nats_config:
+    file: ${NATS_IDENTITY_DIR:-./.local/nats}/nats.conf
 
 services:
   landing:
@@ -108,21 +113,49 @@ services:
       restart_policy:
         condition: on-failure
 
+  nats:
+    image: nats:${NATS_IMAGE_TAG:?Set NATS_IMAGE_TAG in infra/.env (use an Alpine tag)}
+    command: ["-c", "/etc/nats/broker.conf"]
+    configs:
+      - source: nats_config
+        target: /etc/nats/broker.conf
+    networks:
+      - internal
+    volumes:
+      - nats_data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    deploy:
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+
   # DB broker that creates per-app DBs and returns URIs
   database-broker:
     image: ghcr.io/razzie-cloud/database-broker:${DATABASE_BROKER_IMAGE_TAG:?Set DATABASE_BROKER_IMAGE_TAG in infra/.env}
     depends_on:
       - postgres
       - valkey
+      - nats
     secrets:
       - postgres_password
       - valkey_password
+      - source: nats_broker
+        mode: 0400
     environment:
       AUTH_MODE: ${BROKER_AUTH_MODE:-token}
       POSTGRES_URI: postgresql://razcloud@postgres:5432/razcloud?connect_timeout=5
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       VALKEY_URI: redis://valkey:6379/0
       VALKEY_PASSWORD_FILE: /run/secrets/valkey_password
+      NATS_URI: nats://nats:4222
+      NATS_IDENTITY_FILE: /run/secrets/nats_broker
     # Swarm ignores depends_on; restart a broker that missed database startup.
     healthcheck:
       test: ["CMD", "/database-broker", "healthcheck"]

@@ -26,7 +26,7 @@
   Tags match published Git tags exactly,
   including any `v` prefix. Images must be published before deployment; changing
   a service checkout does not publish them.
-- PostgreSQL, Valkey, the broker and Stockfish use the `internal` overlay. Gateway, Files, Notes,
+- PostgreSQL, Valkey, NATS, the broker and Stockfish use the `internal` overlay. Gateway, Files, Notes,
   Chess, Sudoku, RazChess and GeoIP join `internal` and `web`; Caddy, Dozzle, whoami, UUID,
   0x40hues, and the public landing service join `web`. Only Caddy publishes
   ingress ports (80/443). Keep databases and broker APIs private.
@@ -59,6 +59,9 @@
   data and `/data/users.acl` persist in `valkey_data`; use a broker image that
   saves configured ACL files before publishing credentials. Preserve both in
   backups. Initial admin credentials are hashed only on the first volume use.
+- NATS runs one private JetStream task. Keep the account resolver and JetStream
+  store in `nats_data` with their matching identity files. Mount the operator
+  signing seed and broker credentials only in the broker as a Swarm secret.
 - Gateway and broker request two replicas. Preserve their shared
   backend configuration; no sticky sessions or application volumes are needed.
   Use images with migration/bootstrap/provisioning coordination. Older images

@@ -426,6 +426,23 @@ Dragonfly service; after verifying the new stack, remove that service explicitly
 Retain its secret and data until rollback is no longer needed. Do not restore
 Dragonfly snapshots into the new Valkey volume.
 
+## NATS JetStream
+
+Select the Alpine `NATS_IMAGE_TAG` from `.env.example` and publish/select a
+database-broker image with NATS identity generation. On first deployment,
+`make deploy` uses the selected broker image to generate files in
+`NATS_IDENTITY_DIR` (default `./.local/nats`). Later deployments reuse those
+files. If the files are missing and Swarm already has NATS state, restore the
+original files before deploying. Swarm mounts `nats.conf` as a config and
+`broker.json` as a secret only in the broker. Preserve both with backups of the `nats_data`
+volume, which holds the account resolver and JetStream data. Keep the single
+NATS task on the manager with that volume. The client port stays on the internal
+overlay and the monitor is available inside the NATS container.
+
+Give each consumer an exact `nats` grant in the broker policy and fetch
+`/v1/instances/nats/<name>` for the endpoint and standard NATS credentials.
+See the [broker's JetStream reference](https://github.com/razzie-cloud/database-broker/blob/master/docs/reference.md#nats-jetstream).
+
 ## Replicas
 
 Gateway and broker run two replicas each. Use published images
@@ -444,7 +461,7 @@ for coordination and recovery details.
 
 Both replicas may run on the same node. For host redundancy, check their placement
 and allow capacity for both processes and their connection pools. PostgreSQL,
-Valkey, and Caddy remain single instances, so backend or host failures can still
+Valkey, NATS, and Caddy remain single instances, so backend or host failures can still
 interrupt service. Valkey persists data with AOF and an every-second fsync, and
 keeps ACLs in `/data/users.acl` on `valkey_data`. The broker saves that ACL file
 before publishing credentials; back it up with the data. Initial admin credentials

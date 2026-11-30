@@ -3,7 +3,7 @@
 Deploy the Razzie Cloud platform with Docker Swarm and Caddy-managed HTTPS. The stack
 includes access-gateway for passkey sign-in, database-broker for provisioning,
 Files for S3 storage, Notes for Markdown and search, Chess for private matches and
-puzzles, Sudoku for private games and puzzle collections, PostgreSQL, Valkey,
+puzzles, Sudoku for private games and puzzle collections, PostgreSQL, Valkey, NATS JetStream,
 administrator-only Dozzle logs, and a whoami demo. Public RazChess, UUID, GeoIP and
 0x40hues definitions live separately in `extra/`. Optional
 [NixOS configuration](nixos/README.md) prepares the host.
@@ -85,6 +85,8 @@ Before secure deployment, prepare the PKI described in
 Token mode is the default. `make deploy` prepares Swarm-only keys and per-app tokens,
 performs staged migration for an existing tokenless stack, and checks convergence.
 The guide covers explicit none mode, rotation, revocation and recovery.
+Set `NATS_IMAGE_TAG`; `make deploy` prepares the private NATS identity.
+See [NATS JetStream setup](docs/operations.md#nats-jetstream).
 
 Gateway, broker, Notes, Chess and Sudoku run two replicas each. Chess stores all
 match/guest/view state and puzzle progress in PostgreSQL; no sticky routing or

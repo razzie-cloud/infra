@@ -100,7 +100,7 @@ func (f *fixture) execute(success bool, args ...string) string {
 		f.t.Fatal(e)
 	}
 	f.state = obj(decode(raw))
-	for _, s := range []string{"sensitive-partial-token", "v1.k1.1.", "PRIVATE KEY"} {
+	for _, s := range []string{"sensitive-partial-token", "v1.k1.1.", "PRIVATE KEY", "test-private-nats-seed"} {
 		if strings.Contains(string(b), s) || strings.Contains(string(raw), s) {
 			f.t.Fatalf("sensitive data retained: %s", s)
 		}
@@ -514,11 +514,12 @@ func legacyService() object {
 }
 func TestLegacyMigrationAndDowngrade(t *testing.T) {
 	f := newFixture(t)
+	f.addNATS(filepath.Join(f.dir, ".local", "nats"))
 	f.state["service"] = object{"custom-stack_database-broker": legacyService()}
 	f.execute(true)
 	equal(t, len(arr(f.state["deploys"])), 3)
 	deploys := arr(f.state["deploys"])
-	equal(t, keys(obj(obj(deploys[0])["services"])), []string{"database-broker"})
+	equal(t, keys(obj(obj(deploys[0])["services"])), []string{"database-broker", "nats", "postgres", "valkey"})
 	equal(t, obj(obj(obj(obj(deploys[0])["services"])["database-broker"])["environment"])["AUTH_MODE"], "none")
 	equal(t, obj(obj(obj(obj(deploys[0])["services"])["database-broker"])["environment"])["LEGACY_HTTP_PORT"], "8080")
 	equal(t, obj(obj(obj(obj(deploys[1])["services"])["database-broker"])["environment"])["AUTH_MODE"], "none")
@@ -527,6 +528,47 @@ func TestLegacyMigrationAndDowngrade(t *testing.T) {
 	f.env["BROKER_AUTH_MODE"] = "none"
 	f.execute(false)
 	equal(t, len(arr(f.state["deploys"])), before)
+}
+
+func (f *fixture) addNATS(dir string) {
+	base := obj(f.state["base"])
+	at(base, "services")["nats"] = object{"image": "test/nats:selected", "deploy": object{"replicas": 1}}
+	at(base, "secrets")["nats_broker"] = object{"file": filepath.Join(dir, "broker.json")}
+}
+
+func TestNATSIdentityLifecycle(t *testing.T) {
+	f := newFixture(t)
+	f.env["BROKER_AUTH_MODE"] = "none"
+	dir := filepath.Join(f.dir, "nats-identity")
+	f.addNATS(dir)
+	f.execute(true, "--check")
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("check unexpectedly wrote an identity: %v", err)
+	}
+	f.state["nats_volume_exists"] = true
+	if out := f.execute(false); !strings.Contains(out, "restore its original files") {
+		t.Fatal(out)
+	}
+	delete(f.state, "nats_volume_exists")
+	f.execute(true)
+	secret := filepath.Join(dir, "broker.json")
+	data, err := os.ReadFile(secret)
+	if err != nil || !strings.Contains(string(data), "test-private-nats-seed") {
+		t.Fatal("missing generated NATS secret")
+	}
+	info, err := os.Stat(secret)
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal("generated NATS secret is not private")
+	}
+	f.execute(true)
+	generations := 0
+	for _, command := range arr(f.state["commands"]) {
+		args := arr(command)
+		if len(args) >= 3 && args[0] == "run" && args[len(args)-2] == "nats-init" {
+			generations++
+		}
+	}
+	equal(t, generations, 1)
 }
 func TestModeRecheckedUnderLock(t *testing.T) {
 	for _, mode := range []string{"token", "none"} {

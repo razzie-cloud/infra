@@ -13,7 +13,12 @@ services:
       replicas: 1
       labels:
         caddy: razchess.${DOMAIN:-razzie.cloud}
-        caddy.reverse_proxy: "{{upstreams 8080}}"
+        caddy.@assets.method: GET HEAD
+        caddy.@assets.path: /css/* /js/* /img/* /sounds/*
+        caddy.@assets.expression: "'${RAZCHESS_IMAGE_TAG:-v1.12}'=='v1.12'"
+        caddy.route.0_route: "@assets"
+        caddy.route.0_route.import: "public_packaged_asset_proxy {{upstreams 8080}}"
+        caddy.route.1_reverse_proxy: "{{upstreams 8080}}"
       restart_policy:
         condition: on-failure
 

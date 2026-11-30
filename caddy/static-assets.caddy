@@ -1,0 +1,74 @@
+(asset_cache_disk) {
+	@cacheable_asset {
+		method GET
+		not header Range *
+		expression `{http.request.uri} == {http.request.uri.path}`
+	}
+	cache @cacheable_asset {
+		allowed_http_verbs GET
+		default_cache_control no-store
+		max_cacheable_body_bytes 4194304
+		ttl 300s
+		key {
+			hide
+		}
+		badger {
+			configuration {
+				Dir /cache/badger
+				ValueDir /cache/badger
+				ValueLogFileSize 16777216
+			}
+		}
+		storers badger
+	}
+}
+
+(asset_cache_off) {
+	header >Cache-Control no-store
+}
+
+(strip_asset_credentials) {
+	request_header -X-Auth-Request-*
+	request_header -Remote-*
+	request_header -Cookie
+	request_header -Authorization
+}
+
+(public_asset_proxy) {
+	import strip_asset_credentials
+	import {$CADDY_STATIC_CACHE_POLICY:asset_cache_off}
+	reverse_proxy {args[:]}
+}
+
+# The caller matches paths from the reviewed frontend image.
+(packaged_asset_proxy) {
+	import {$CADDY_STATIC_CACHE_POLICY:asset_cache_off}
+	header Cache-Control "public, max-age=60, s-maxage=300" {
+		match {
+			status 200
+			header !Set-Cookie
+			header Content-Type text/css*
+			header Content-Type text/javascript*
+			header Content-Type application/javascript*
+			header Content-Type image/*
+			header Content-Type font/*
+			header Content-Type audio/*
+			header Content-Type application/wasm*
+		}
+	}
+	header >Cache-Control no-store
+	reverse_proxy {args[:]}
+}
+
+(public_packaged_asset_proxy) {
+	import strip_asset_credentials
+	import packaged_asset_proxy {args[:]}
+}
+
+(dozzle_asset_proxy) {
+	header >Cache-Control "private, no-store"
+	request_header -Authorization
+	request_header -Cookie
+	request_header -X-Auth-Request-Token
+	import packaged_asset_proxy {args[:]}
+}

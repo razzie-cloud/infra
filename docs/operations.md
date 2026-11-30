@@ -76,6 +76,50 @@ for the new auth hostname.
 Back up PostgreSQL: files stores
 credentials and crypt passwords there; object data stays in S3.
 
+## Static asset caching
+
+Select a published `ghcr.io/razzie-cloud/caddy` image with `CADDY_IMAGE`.
+Tags named `caddy-v*` in the infra repository publish Caddy images with the
+`caddy-` prefix removed. The image supplies Caddy Docker Proxy and the
+Badger-backed HTTP cache. Keep its `/data` and `/config` volumes for TLS and
+configuration.
+
+Create `CADDY_CACHE_DIR` (default `/var/cache/razcloud-caddy`) on every manager
+eligible for ingress. Give the Caddy container write access and place the
+directory on a size-limited filesystem or assign it a project quota. Allow
+space for Badger compaction as well as the working set. The cache mount is
+disposable and node-local. Use one Caddy writer per directory and stop-first
+replacement. Monitor filesystem usage and Caddy storage errors on the ingress
+node. Inspect `Cache-Status` on synthetic asset requests to verify hits.
+
+`CADDY_STATIC_CACHE_POLICY=asset_cache_disk` enables read-through caching.
+Publish and select the updated first-party app images and confirm all tasks
+serve their bundled assets directly before adding their host names to
+`CADDY_PUBLIC_ASSET_HOSTS`. Enter a comma-separated list without spaces from
+`home,files,notes,chess,sudoku`. Roll out one entry at a time. The apex, Gateway
+and both share hosts already have public assets. Cache requests use the original
+host in their keys and exclude query strings and ranges.
+
+The Dozzle route keeps admin authorization on every request, including
+cache hits. Its allowlist covers the verified version's hashed Vite bundles
+and icons. Extra stacks cache bundled CSS, JS, images and sounds on RazChess,
+the identified CSS and JS files on 0x40hues, and GeoIP's favicon. UUID returns
+generated text with no separate asset bundle. The Dozzle and extra matchers
+enable caching only for the reviewed image tags. Verify the asset paths,
+response types, cache headers and anonymous or admin behavior before updating
+these matchers for another release. Publish the custom Caddy image and deploy
+the core stack before publishing asset-route labels in the extra stacks.
+
+Set `CADDY_STATIC_CACHE_POLICY=asset_cache_off` and redeploy core to bypass
+the cache during recovery. If the cache mount itself is unavailable, point
+`CADDY_CACHE_DIR` at an existing directory on the ingress node for the bypass.
+To roll back an app image that requires gateway
+auth for static files, remove that app from `CADDY_PUBLIC_ASSET_HOSTS` first.
+For a bad asset release, switch to a fresh cache directory. Stop the writer
+before removing an old cache directory. The cache contains only disposable
+asset responses. Preserve the TLS and configuration volumes. Browsers can
+retain a cached first-party asset for up to one minute.
+
 ## Chess Stockfish worker
 
 Core deployment includes a private `stockfish` service and enables bot play in
@@ -321,7 +365,7 @@ Publish the independent Sudoku repository and image before selecting
 `SUDOKU_IMAGE_TAG` or registering its parent submodule pin. The default app
 list requires a published Landing image containing the `sudoku` icon. Point
 `sudoku.<DOMAIN>` at Caddy. The Gateway's existing wildcard covers the host,
-and Caddy sends every path through ordinary `/forward_auth`.
+and Caddy sends management paths through ordinary `/forward_auth`.
 
 Sudoku runs two replicas sharing PostgreSQL. The dedicated `sudoku` broker
 client can provision only `postgres/sudoku`. Back up that database to preserve
@@ -329,8 +373,8 @@ random games, archive entries and personal puzzle attempts and completions.
 
 ## Chess cutover and rollback
 
-Chess is a core first-party service at `chess.<DOMAIN>`, protected on every path
-by ordinary `/forward_auth` and signed Gateway assertions. Its separate public
+Chess is a core first-party service at `chess.<DOMAIN>`. Its match, puzzle and
+management routes require ordinary `/forward_auth` and signed Gateway assertions. Its separate public
 host `shared-chess.<DOMAIN>` admits only `/g`, `/guest-sessions`, `/play/*`,
 `/watch/*` and `/static/*`; identity headers are stripped and all other paths
 return 404. The existing gateway wildcard includes these subdomains, but the
@@ -527,8 +571,9 @@ Files/Notes; select published images before rollout. See the gateway's
 One landing service uses `PAGE_MODE=both`, `ACCESS_GATEWAY_URL` and a shared
 app-list Docker config to serve the public apex and authenticated `home.<DOMAIN>`
 by original Host on port 8080. Caddy's two site blocks use the same upstream;
-Home paths use ordered identity stripping, gateway forward auth and verified
-header copying, with no URI rewriting. Home verifies PASETO request identity and
+Home HTML and callbacks use ordered identity stripping, gateway forward auth
+and verified header copying, with no URI rewriting. Bundled assets can use
+the opt-in public asset route. Home verifies PASETO request identity and
 renders a personal welcome plus gateway device/session links; health probes use
 the private port.
 Gateway `HOME_ORIGIN` makes Home the direct sign-in destination while pending

@@ -1,0 +1,31 @@
+name: Caddy image
+
+on:
+  push:
+    tags:
+      - 'caddy-v*'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build --tag "ghcr.io/${{ github.repository_owner }}/caddy:${GITHUB_REF_NAME#caddy-}" caddy
+      - name: Verify
+        run: |
+          image="ghcr.io/${{ github.repository_owner }}/caddy:${GITHUB_REF_NAME#caddy-}"
+          docker run --rm "$image" caddy list-modules | tee /tmp/caddy-modules
+          rg -qx 'http.handlers.cache' /tmp/caddy-modules
+          rg -qx 'storages.cache.badger' /tmp/caddy-modules
+          docker run --rm "$image" caddy docker-proxy --help
+      - name: Publish
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "ghcr.io/${{ github.repository_owner }}/caddy:${GITHUB_REF_NAME#caddy-}"

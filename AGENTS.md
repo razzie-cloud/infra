@@ -234,8 +234,9 @@ See docs/operations.md#extra-apps and cmd/infra-helper/extra_test.go.
 One landing service uses `PAGE_MODE=both`, `ACCESS_GATEWAY_URL` and a shared
 app-list Docker config to serve the public apex and authenticated `home.<DOMAIN>`
 by original Host on port 8080. Caddy's two site blocks use the same upstream;
-Home paths use ordered identity stripping, gateway forward auth and verified
-header copying, with no URI rewriting. Home verifies PASETO request identity and
+Home HTML and callbacks use ordered identity stripping, gateway forward auth
+and verified header copying, with no URI rewriting. Bundled assets can use
+the opt-in public asset route. Home verifies PASETO request identity and
 renders a personal welcome plus gateway device/session links; health probes use
 the private port.
 Gateway `HOME_ORIGIN` makes Home the direct sign-in destination while pending

@@ -6,7 +6,12 @@ services:
     deploy:
       labels:
         caddy: hues.${DOMAIN:-razzie.cloud}
-        caddy.reverse_proxy: "{{upstreams 8080}}"
+        caddy.@assets.method: GET HEAD
+        caddy.@assets.path: /css/pico.min.css /js/alpinejs.persist.min.js /js/alpinejs.min.js /js/htmx.min.js /js/modal.js
+        caddy.@assets.expression: "'${HUES_IMAGE_TAG:-v1.5}'=='v1.5'"
+        caddy.route.0_route: "@assets"
+        caddy.route.0_route.import: "public_packaged_asset_proxy {{upstreams 8080}}"
+        caddy.route.1_reverse_proxy: "{{upstreams 8080}}"
       restart_policy:
         condition: on-failure
 

@@ -47,16 +47,24 @@ services:
     deploy:
       labels:
         caddy: ${DOMAIN:-razzie.cloud}
-        caddy.reverse_proxy: "{{upstreams 8080}}"
+        caddy.@assets.method: GET HEAD
+        caddy.@assets.path: /landing.css /assets/*
+        caddy.route.0_route: "@assets"
+        caddy.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
+        caddy.route.1_reverse_proxy: "{{upstreams 8080}}"
         caddy_1: home.${DOMAIN:-razzie.cloud}
-        # Protect all paths, including the SSO callback and assets.
-        caddy_1.route.0_request_header: -X-Auth-Request-User
-        caddy_1.route.1_request_header: -X-Auth-Request-Name
-        caddy_1.route.2_request_header: -X-Auth-Request-Token
-        caddy_1.route.3_forward_auth: access-gateway:8080
-        caddy_1.route.3_forward_auth.uri: /forward_auth
-        caddy_1.route.3_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
-        caddy_1.route.4_reverse_proxy: "{{upstreams 8080}}"
+        caddy_1.@assets.method: GET HEAD
+        caddy_1.@assets.path: /landing.css /assets/*
+        caddy_1.@assets.expression: "',${CADDY_PUBLIC_ASSET_HOSTS:-},'.contains(',home,')"
+        caddy_1.route.0_route: "@assets"
+        caddy_1.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
+        caddy_1.route.1_request_header: -X-Auth-Request-User
+        caddy_1.route.2_request_header: -X-Auth-Request-Name
+        caddy_1.route.3_request_header: -X-Auth-Request-Token
+        caddy_1.route.4_forward_auth: access-gateway:8080
+        caddy_1.route.4_forward_auth.uri: /forward_auth
+        caddy_1.route.4_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
+        caddy_1.route.5_reverse_proxy: "{{upstreams 8080}}"
       restart_policy:
         condition: on-failure
 
@@ -190,7 +198,11 @@ services:
       replicas: 2
       labels:
         caddy: auth.${DOMAIN:-razzie.cloud}
-        caddy.reverse_proxy: "{{upstreams 8080}}"
+        caddy.@assets.method: GET HEAD
+        caddy.@assets.path: /static/*
+        caddy.route.0_route: "@assets"
+        caddy.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
+        caddy.route.1_reverse_proxy: "{{upstreams 8080}}"
       restart_policy:
         condition: on-failure
 
@@ -210,23 +222,29 @@ services:
     deploy:
       labels:
         caddy: files.${DOMAIN:-razzie.cloud}
-        # Keep every path, including /_auth/callback, behind forward auth.
-        caddy.route.0_request_header: -X-Auth-Request-User
-        caddy.route.1_request_header: -X-Auth-Request-Name
-        caddy.route.2_request_header: -X-Auth-Request-Token
-        caddy.route.3_forward_auth: access-gateway:8080
-        caddy.route.3_forward_auth.uri: /forward_auth
-        caddy.route.3_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
-        caddy.route.4_reverse_proxy: "{{upstreams 8080}}"
+        caddy.@assets.method: GET HEAD
+        caddy.@assets.path: /static/*
+        caddy.@assets.expression: "',${CADDY_PUBLIC_ASSET_HOSTS:-},'.contains(',files,')"
+        caddy.route.0_route: "@assets"
+        caddy.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
+        caddy.route.1_request_header: -X-Auth-Request-User
+        caddy.route.2_request_header: -X-Auth-Request-Name
+        caddy.route.3_request_header: -X-Auth-Request-Token
+        caddy.route.4_forward_auth: access-gateway:8080
+        caddy.route.4_forward_auth.uri: /forward_auth
+        caddy.route.4_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
+        caddy.route.5_reverse_proxy: "{{upstreams 8080}}"
         # Public capabilities use a separate host; management stays behind SSO.
         caddy_1: shared-files.${DOMAIN:-razzie.cloud}
+        caddy_1.@assets.method: GET HEAD
+        caddy_1.@assets.path: /static/*
         caddy_1.route.0_request_header: -X-Auth-Request-User
         caddy_1.route.1_request_header: -X-Auth-Request-Name
         caddy_1.route.2_request_header: -X-Auth-Request-Token
         caddy_1.route.3_handle: /s/*
         caddy_1.route.3_handle.reverse_proxy: "{{upstreams 8080}}"
-        caddy_1.route.4_handle: /static/*
-        caddy_1.route.4_handle.reverse_proxy: "{{upstreams 8080}}"
+        caddy_1.route.4_route: "@assets"
+        caddy_1.route.4_route.import: "public_asset_proxy {{upstreams 8080}}"
         caddy_1.route.5_handle.respond: "404"
       restart_policy:
         condition: on-failure
@@ -249,13 +267,18 @@ services:
       replicas: 2
       labels:
         caddy: notes.${DOMAIN:-razzie.cloud}
-        caddy.route.0_request_header: -X-Auth-Request-User
-        caddy.route.1_request_header: -X-Auth-Request-Name
-        caddy.route.2_request_header: -X-Auth-Request-Token
-        caddy.route.3_forward_auth: access-gateway:8080
-        caddy.route.3_forward_auth.uri: /forward_auth
-        caddy.route.3_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
-        caddy.route.4_reverse_proxy: "{{upstreams 8080}}"
+        caddy.@assets.method: GET HEAD
+        caddy.@assets.path: /static/*
+        caddy.@assets.expression: "',${CADDY_PUBLIC_ASSET_HOSTS:-},'.contains(',notes,')"
+        caddy.route.0_route: "@assets"
+        caddy.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
+        caddy.route.1_request_header: -X-Auth-Request-User
+        caddy.route.2_request_header: -X-Auth-Request-Name
+        caddy.route.3_request_header: -X-Auth-Request-Token
+        caddy.route.4_forward_auth: access-gateway:8080
+        caddy.route.4_forward_auth.uri: /forward_auth
+        caddy.route.4_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
+        caddy.route.5_reverse_proxy: "{{upstreams 8080}}"
       restart_policy:
         condition: on-failure
 
@@ -290,14 +313,21 @@ services:
       replicas: 2
       labels:
         caddy: chess.${DOMAIN:-razzie.cloud}
-        caddy.route.0_request_header: -X-Auth-Request-User
-        caddy.route.1_request_header: -X-Auth-Request-Name
-        caddy.route.2_request_header: -X-Auth-Request-Token
-        caddy.route.3_forward_auth: access-gateway:8080
-        caddy.route.3_forward_auth.uri: /forward_auth
-        caddy.route.3_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
-        caddy.route.4_reverse_proxy: "{{upstreams 8080}}"
+        caddy.@assets.method: GET HEAD
+        caddy.@assets.path: /static/*
+        caddy.@assets.expression: "',${CADDY_PUBLIC_ASSET_HOSTS:-},'.contains(',chess,')"
+        caddy.route.0_route: "@assets"
+        caddy.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
+        caddy.route.1_request_header: -X-Auth-Request-User
+        caddy.route.2_request_header: -X-Auth-Request-Name
+        caddy.route.3_request_header: -X-Auth-Request-Token
+        caddy.route.4_forward_auth: access-gateway:8080
+        caddy.route.4_forward_auth.uri: /forward_auth
+        caddy.route.4_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
+        caddy.route.5_reverse_proxy: "{{upstreams 8080}}"
         caddy_1: shared-chess.${DOMAIN:-razzie.cloud}
+        caddy_1.@assets.method: GET HEAD
+        caddy_1.@assets.path: /static/*
         caddy_1.route.0_request_header: -X-Auth-Request-User
         caddy_1.route.1_request_header: -X-Auth-Request-Name
         caddy_1.route.2_request_header: -X-Auth-Request-Token
@@ -309,8 +339,8 @@ services:
         caddy_1.route.5_handle.reverse_proxy: "{{upstreams 8080}}"
         caddy_1.route.6_handle: /watch/*
         caddy_1.route.6_handle.reverse_proxy: "{{upstreams 8080}}"
-        caddy_1.route.7_handle: /static/*
-        caddy_1.route.7_handle.reverse_proxy: "{{upstreams 8080}}"
+        caddy_1.route.7_route: "@assets"
+        caddy_1.route.7_route.import: "public_asset_proxy {{upstreams 8080}}"
         caddy_1.route.8_handle.respond: "404"
       restart_policy:
         condition: on-failure
@@ -369,13 +399,18 @@ services:
       replicas: 2
       labels:
         caddy: sudoku.${DOMAIN:-razzie.cloud}
-        caddy.route.0_request_header: -X-Auth-Request-User
-        caddy.route.1_request_header: -X-Auth-Request-Name
-        caddy.route.2_request_header: -X-Auth-Request-Token
-        caddy.route.3_forward_auth: access-gateway:8080
-        caddy.route.3_forward_auth.uri: /forward_auth
-        caddy.route.3_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
-        caddy.route.4_reverse_proxy: "{{upstreams 8080}}"
+        caddy.@assets.method: GET HEAD
+        caddy.@assets.path: /static/*
+        caddy.@assets.expression: "',${CADDY_PUBLIC_ASSET_HOSTS:-},'.contains(',sudoku,')"
+        caddy.route.0_route: "@assets"
+        caddy.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
+        caddy.route.1_request_header: -X-Auth-Request-User
+        caddy.route.2_request_header: -X-Auth-Request-Name
+        caddy.route.3_request_header: -X-Auth-Request-Token
+        caddy.route.4_forward_auth: access-gateway:8080
+        caddy.route.4_forward_auth.uri: /forward_auth
+        caddy.route.4_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
+        caddy.route.5_reverse_proxy: "{{upstreams 8080}}"
       restart_policy:
         condition: on-failure
 
@@ -407,7 +442,12 @@ services:
         caddy.route.4_forward_auth: access-gateway:8080
         caddy.route.4_forward_auth.uri: /forward_auth/admin
         caddy.route.4_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
-        caddy.route.5_reverse_proxy: "{{upstreams 8080}}"
+        caddy.@assets.method: GET HEAD
+        caddy.@assets.path_regexp: '^/(assets/[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}\.(css|js|svg|wasm|webp|woff2)|favicon\.(ico|png)|apple-touch-icon\.png)\z'
+        caddy.@assets.expression: "'${DOZZLE_IMAGE_TAG}'=='v11.4.3'"
+        caddy.route.5_route: "@assets"
+        caddy.route.5_route.import: "dozzle_asset_proxy {{upstreams 8080}}"
+        caddy.route.6_reverse_proxy: "{{upstreams 8080}}"
       restart_policy:
         condition: on-failure
 
@@ -427,7 +467,8 @@ services:
 
   # Caddy + caddy-docker-proxy, 80/443 open to the world
   caddy-docker-proxy:
-    image: lucaslorentz/caddy-docker-proxy:${CADDY_DOCKER_PROXY_IMAGE_TAG:?Set CADDY_DOCKER_PROXY_IMAGE_TAG in infra/.env}
+    image: ${CADDY_IMAGE:?Set CADDY_IMAGE to the published Razzie Cloud Caddy image}
+    command: ["caddy", "docker-proxy"]
     networks:
       - web
     ports:
@@ -444,13 +485,22 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - caddy_data:/data
       - caddy_config:/config
+      - type: bind
+        source: ${CADDY_CACHE_DIR:-/var/cache/razcloud-caddy}
+        target: /cache
     environment:
       CADDY_INGRESS_NETWORKS: "${STACK_NAME}_web"
+      CADDY_DOCKER_CADDYFILE_PATH: /etc/caddy/static-assets.caddy
+      CADDY_STATIC_CACHE_POLICY: ${CADDY_STATIC_CACHE_POLICY:-asset_cache_disk}
       # CADDY_EMAIL: "system@${DOMAIN:-razzie.cloud}"   # optionally set ACME email
     deploy:
       placement:
         constraints:
           - node.role == manager
+      update_config:
+        order: stop-first
+      rollback_config:
+        order: stop-first
       restart_policy:
         condition: on-failure
       labels:

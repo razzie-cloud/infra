@@ -33,6 +33,8 @@ image selections in this ignored file. In the parent checkout, `make latest-tags
 selects stable tags for the gateway, broker, Files, Notes, Chess, Sudoku and landing, including
 `LANDING_IMAGE_TAG`. Confirm their images are published before deploying. See the
 landing [build instructions](https://github.com/razzie-cloud/landing#releases).
+Set `CADDY_IMAGE` to a published infra Caddy build and prepare its cache mount
+on the ingress managers. [Static asset caching](docs/operations.md#static-asset-caching)
 RazChess, UUID, GeoIP and 0x40hues use fixed defaults in `extra/*.yml`; their
 image tag variables in `.env.example` allow explicit overrides and are left
 unchanged by `make latest-tags`.
@@ -131,8 +133,9 @@ returns signed-out visitors to the public landing page.
 One landing service uses `PAGE_MODE=both`, `ACCESS_GATEWAY_URL` and a shared
 app-list Docker config to serve the public apex and authenticated `home.<DOMAIN>`
 by original Host on port 8080. Caddy's two site blocks use the same upstream;
-Home paths use ordered identity stripping, gateway forward auth and verified
-header copying, with no URI rewriting. Home verifies PASETO request identity and
+Home HTML and callbacks use ordered identity stripping, gateway forward auth
+and verified header copying, with no URI rewriting. Bundled assets can use
+the opt-in public asset route. Home verifies PASETO request identity and
 renders a personal welcome plus gateway device/session links; health probes use
 the private port.
 Gateway `HOME_ORIGIN` makes Home the direct sign-in destination while pending

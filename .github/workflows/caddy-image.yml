@@ -20,8 +20,8 @@ jobs:
         run: |
           image="ghcr.io/${{ github.repository_owner }}/caddy:${GITHUB_REF_NAME#caddy-}"
           docker run --rm "$image" caddy list-modules | tee /tmp/caddy-modules
-          rg -qx 'http.handlers.cache' /tmp/caddy-modules
-          rg -qx 'storages.cache.badger' /tmp/caddy-modules
+          grep -Fxq 'http.handlers.cache' /tmp/caddy-modules
+          grep -Fxq 'storages.cache.badger' /tmp/caddy-modules
           docker run --rm "$image" caddy docker-proxy --help
       - name: Publish
         env:

@@ -6,5 +6,6 @@ RUN xcaddy build v2.11.4 \
     --with github.com/pierrec/lz4/v4@v4.1.34
 
 FROM caddy:2.11.4-alpine
+LABEL org.opencontainers.image.source="https://github.com/razzie-cloud/infra"
 COPY --from=builder /usr/bin/caddy /usr/bin/caddy
 COPY static-assets.caddy /etc/caddy/static-assets.caddy

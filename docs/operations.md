@@ -84,13 +84,15 @@ Tags named `caddy-v*` in the infra repository publish Caddy images with the
 Badger-backed HTTP cache. Keep its `/data` and `/config` volumes for TLS and
 configuration.
 
-Create `CADDY_CACHE_DIR` (default `/var/cache/razcloud-caddy`) on every manager
-eligible for ingress. Give the Caddy container write access and place the
-directory on a size-limited filesystem or assign it a project quota. Allow
-space for Badger compaction as well as the working set. The cache mount is
-disposable and node-local. Use one Caddy writer per directory and stop-first
-replacement. Monitor filesystem usage and Caddy storage errors on the ingress
-node. Inspect `Cache-Status` on synthetic asset requests to verify hits.
+Swarm creates the node-local `caddy_cache` volume on the manager running
+Caddy. Remove an old `CADDY_CACHE_DIR` setting to switch to this volume. Caddy
+refills the cache after switching storage or moving to a new manager.
+The default volume uses the Docker data filesystem and has no separate quota.
+For a dedicated disk limit, set `CADDY_CACHE_DIR` to an absolute, writable path
+on a quota-managed filesystem on each eligible manager. Allow space for Badger
+compaction and the working set. Keep one Caddy writer per cache and use
+stop-first replacement. Inspect `Cache-Status` on synthetic asset requests to
+verify hits.
 
 `CADDY_STATIC_CACHE_POLICY=asset_cache_disk` enables read-through caching.
 Publish and select the updated first-party app images and confirm all tasks
@@ -111,8 +113,8 @@ these matchers for another release. Publish the custom Caddy image and deploy
 the core stack before publishing asset-route labels in the extra stacks.
 
 Set `CADDY_STATIC_CACHE_POLICY=asset_cache_off` and redeploy core to bypass
-the cache during recovery. If the cache mount itself is unavailable, point
-`CADDY_CACHE_DIR` at an existing directory on the ingress node for the bypass.
+the cache during recovery. If a custom cache directory is unavailable, unset
+`CADDY_CACHE_DIR` to use the default volume.
 To roll back an app image that requires gateway
 auth for static files, remove that app from `CADDY_PUBLIC_ASSET_HOSTS` first.
 For a bad asset release, switch to a fresh cache directory. Stop the writer

@@ -33,8 +33,8 @@ image selections in this ignored file. In the parent checkout, `make latest-tags
 selects stable tags for the gateway, broker, Files, Notes, Chess, Sudoku and landing, including
 `LANDING_IMAGE_TAG`. Confirm their images are published before deploying. See the
 landing [build instructions](https://github.com/razzie-cloud/landing#releases).
-Set `CADDY_IMAGE` to a published infra Caddy build and prepare its cache mount
-on the ingress managers. [Static asset caching](docs/operations.md#static-asset-caching)
+Set `CADDY_IMAGE` to a published infra Caddy build. Swarm creates the cache
+volume on the ingress manager. [Static asset caching](docs/operations.md#static-asset-caching)
 RazChess, UUID, GeoIP and 0x40hues use fixed defaults in `extra/*.yml`; their
 image tag variables in `.env.example` allow explicit overrides and are left
 unchanged by `make latest-tags`.

@@ -23,6 +23,7 @@ volumes:
   nats_data:
   caddy_data:
   caddy_config:
+  caddy_cache:
   dozzle_data:
 
 configs:
@@ -485,9 +486,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - caddy_data:/data
       - caddy_config:/config
-      - type: bind
-        source: ${CADDY_CACHE_DIR:-/var/cache/razcloud-caddy}
-        target: /cache
+      - "${CADDY_CACHE_DIR:-caddy_cache}:/cache"
     environment:
       CADDY_INGRESS_NETWORKS: "${STACK_NAME}_web"
       CADDY_DOCKER_CADDYFILE_PATH: /etc/caddy/static-assets.caddy

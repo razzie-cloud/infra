@@ -221,6 +221,7 @@ services:
       - internal
       - web
     deploy:
+      replicas: 2
       labels:
         caddy: files.${DOMAIN:-razzie.cloud}
         caddy.@assets.method: GET HEAD

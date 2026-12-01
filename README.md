@@ -91,7 +91,7 @@ The guide covers explicit none mode, rotation, revocation and recovery.
 Set `NATS_IMAGE_TAG`; `make deploy` prepares the private NATS identity.
 See [NATS JetStream setup](docs/operations.md#nats-jetstream).
 
-Gateway, broker, Notes, Chess and Sudoku run two replicas each. Chess stores all
+Gateway, broker, Files, Notes, Chess and Sudoku run two replicas each. Chess stores all
 match/guest/view state and puzzle progress in PostgreSQL; no sticky routing or
 Chess Valkey database is needed. Its first release requires the explicit
 [legacy cutover and rollback procedure](docs/operations.md#chess-cutover-and-rollback).

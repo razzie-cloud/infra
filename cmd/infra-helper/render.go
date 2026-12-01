@@ -150,7 +150,7 @@ func (d *deployment) render(base object, enforcement string) object {
 		e := at(obj(services[service]), "environment")
 		e["BROKER_TOKEN_FILE"] = "/run/secrets/broker_token"
 		e["BROKER_CA_FILE"] = "/run/configs/broker_ca.pem"
-		for _, field := range []string{"POSTGRES_URI_FROM", "REDIS_URI_FROM"} {
+		for _, field := range []string{"POSTGRES_URI_FROM", "REDIS_URI_FROM", "NATS_INSTANCE_FROM"} {
 			if v, ok := e[field]; ok {
 				_, path, found := strings.Cut(str(v), "/v1/")
 				if !found {

@@ -65,7 +65,10 @@ on `files.razzie.cloud` remains fully protected. `SHARE_ORIGIN` must use a separ
 hostname and must not be added to `FORWARD_AUTH_ORIGINS`. Share password cookies
 are host-only. Set `CAST_SHARE_TTL` in `.env` or through a Make override to adjust
 temporary Cast playback access (default `6h`, positive and at most `24h`). Each
-files replica caches share/storage metadata for 30 seconds; revocation is immediate locally and may take 30 seconds on other replicas.
+Files replica caches share/storage metadata for 30 seconds. Management changes
+clear the local cache immediately and notify other replicas through JetStream
+using the `nats/files` broker grant. Delivery is asynchronous. If notifications
+are unavailable, revocation can take up to 30 seconds on other replicas.
 Set `DOMAIN` in `.env` (default `razzie.cloud`) to change the apex and every service
 subdomain together. Caddy labels, `ORIGIN`, `SHARE_ORIGIN`, `RP_ID`,
 `FORWARD_AUTH_ORIGINS`, and the landing page links and metadata follow it.

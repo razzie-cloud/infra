@@ -211,6 +211,7 @@ services:
     environment:
       ACCESS_GATEWAY_URL: http://access-gateway:8080
       POSTGRES_URI_FROM: http://database-broker:8080/v1/instances/postgres/files/uri
+      NATS_INSTANCE_FROM: http://database-broker:8080/v1/instances/nats/files
       ORIGIN: https://files.${DOMAIN:-razzie.cloud}
       LANDING_ORIGIN: https://home.${DOMAIN:-razzie.cloud}
       SHARE_ORIGIN: https://shared-files.${DOMAIN:-razzie.cloud}

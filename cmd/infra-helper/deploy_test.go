@@ -55,6 +55,7 @@ func newFixture(t *testing.T) *fixture {
 		at(obj(services[str(apps[c])]), "environment")["POSTGRES_URI_FROM"] = "http://database-broker:8080/v1/instances/postgres/" + c + "/uri"
 	}
 	at(obj(services["access-gateway"]), "environment")["REDIS_URI_FROM"] = "http://database-broker:8080/v1/instances/valkey/access_gateway/uri"
+	at(obj(services["files"]), "environment")["NATS_INSTANCE_FROM"] = "http://database-broker:8080/v1/instances/nats/files"
 	f.state = object{"base": object{"services": services}, "policy": f.policy, "secret": object{"pki_key": object{"ID": "operator-key", "Spec": object{"Labels": object{}}}}}
 	for _, v := range os.Environ() {
 		k, v, _ := strings.Cut(v, "=")
@@ -455,6 +456,14 @@ func TestBoardGameBrokerMountsAndReplicaReadiness(t *testing.T) {
 		})
 	}
 }
+func TestFilesNATSDiscovery(t *testing.T) {
+	f := newFixture(t)
+	f.execute(true)
+	e := obj(obj(obj(f.final()["services"])["files"])["environment"])
+	equal(t, e["NATS_INSTANCE_FROM"], "https://database-broker:8443/v1/instances/nats/files?client=files")
+	equal(t, e["BROKER_TOKEN_FILE"], "/run/secrets/broker_token")
+	equal(t, e["BROKER_CA_FILE"], "/run/configs/broker_ca.pem")
+}
 func TestHelperDeadline(t *testing.T) {
 	f := newFixture(t)
 	f.state["pending_helper"] = true
@@ -605,6 +614,8 @@ func TestNoneMode(t *testing.T) {
 	if len(arr(chess["secrets"])) != 0 || len(arr(chess["configs"])) != 0 || obj(chess["environment"])["BROKER_TOKEN_FILE"] != nil {
 		t.Fatal("none mode must not attach Chess token or CA resources")
 	}
+	files := obj(obj(f.final()["services"])["files"])
+	equal(t, obj(files["environment"])["NATS_INSTANCE_FROM"], "http://database-broker:8080/v1/instances/nats/files")
 }
 func TestDirectDefaults(t *testing.T) {
 	f := newFixture(t)

@@ -47,7 +47,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.policy = object{"version": 1, "deployment_id": "test-deploy", "key_id": "k1", "accepted_key_ids": []any{"k1"}, "clients": clients}
 	services := object{}
-	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "chess", "stockfish", "sudoku", "postgres", "valkey"} {
+	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "chess", "chess-bot", "sudoku", "postgres", "valkey"} {
 		services[name] = object{"image": "test/" + name + ":selected", "environment": object{}, "deploy": object{"replicas": 1}}
 	}
 	at(obj(services["database-broker"]), "healthcheck")["test"] = []any{"CMD", "/database-broker", "healthcheck"}
@@ -187,12 +187,12 @@ func TestChessBotSecretLifecycle(t *testing.T) {
 			f := newFixture(t)
 			f.env["BROKER_AUTH_MODE"] = mode
 			base := obj(f.state["base"])
-			for _, service := range []string{"chess", "stockfish"} {
+			for _, service := range []string{"chess", "chess-bot"} {
 				at(obj(obj(base["services"])[service]), "environment")["BOT_TOKEN_FILE"] = "/run/secrets/chess_bot_token"
 				mountSecret(base, service, "chess_bot_token", "chess_bot_token", "chess_bot_token", 10001)
 			}
 			f.execute(true)
-			for _, service := range []string{"chess", "stockfish"} {
+			for _, service := range []string{"chess", "chess-bot"} {
 				s := obj(obj(f.final()["services"])[service])
 				equal(t, obj(s["environment"])["BOT_TOKEN_FILE"], "/run/secrets/chess_bot_token")
 				if obj(s["environment"])["BOT_TOKEN"] != nil {
@@ -285,9 +285,9 @@ func TestComposeNormalization(t *testing.T) {
 	obj(s["database-broker"])["depends_on"] = object{"postgres": object{"condition": "service_started", "required": true}}
 	obj(s["postgres"])["command"] = []any{}
 	obj(s["postgres"])["ports"] = []any{object{"target": 5432, "published": "15432", "mode": "host"}}
-	obj(s["stockfish"])["secrets"] = []any{object{"source": "chess_bot_token", "mode": "0400"}}
-	obj(s["stockfish"])["configs"] = []any{object{"source": "worker_config", "mode": "0444"}}
-	at(obj(s["stockfish"]), "deploy")["resources"] = object{
+	obj(s["chess-bot"])["secrets"] = []any{object{"source": "chess_bot_token", "mode": "0400"}}
+	obj(s["chess-bot"])["configs"] = []any{object{"source": "worker_config", "mode": "0444"}}
+	at(obj(s["chess-bot"]), "deploy")["resources"] = object{
 		"limits":       object{"cpus": 1.25, "memory": "536870912"},
 		"reservations": object{"cpus": 0.5},
 	}
@@ -300,9 +300,9 @@ func TestComposeNormalization(t *testing.T) {
 	}
 	equal(t, obj(final["postgres"])["command"], []any{})
 	equal(t, obj(final["postgres"])["ports"], []any{object{"target": 5432, "published": 15432, "mode": "host"}})
-	equal(t, obj(final["stockfish"])["secrets"], []any{object{"source": "chess_bot_token", "mode": 0400}})
-	equal(t, obj(final["stockfish"])["configs"], []any{object{"source": "worker_config", "mode": 0444}})
-	equal(t, obj(obj(final["stockfish"])["deploy"])["resources"], object{
+	equal(t, obj(final["chess-bot"])["secrets"], []any{object{"source": "chess_bot_token", "mode": 0400}})
+	equal(t, obj(final["chess-bot"])["configs"], []any{object{"source": "worker_config", "mode": 0444}})
+	equal(t, obj(obj(final["chess-bot"])["deploy"])["resources"], object{
 		"limits":       object{"cpus": "1.25", "memory": "536870912"},
 		"reservations": object{"cpus": "0.5"},
 	})

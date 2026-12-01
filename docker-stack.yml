@@ -290,7 +290,7 @@ services:
       ORIGIN: https://chess.${DOMAIN:-razzie.cloud}
       SHARE_ORIGIN: https://shared-chess.${DOMAIN:-razzie.cloud}
       LANDING_ORIGIN: https://home.${DOMAIN:-razzie.cloud}
-      BOT_URL: http://stockfish:8080/jobs
+      BOT_URL: http://chess-bot:8080/jobs
       BOT_WEBHOOK_URL: http://chess:8082/bot/moves
       BOT_PORT: "8082"
       BOT_TOKEN_FILE: /run/secrets/chess_bot_token
@@ -344,9 +344,9 @@ services:
       restart_policy:
         condition: on-failure
 
-  stockfish:
+  chess-bot:
     # Companion image built from Chess's Dockerfile.bot at the same release tag.
-    image: ghcr.io/razzie-cloud/chess-stockfish:${CHESS_IMAGE_TAG:?Set CHESS_IMAGE_TAG in infra/.env}
+    image: ghcr.io/razzie-cloud/chess-bot:${CHESS_IMAGE_TAG:?Set CHESS_IMAGE_TAG in infra/.env}
     environment:
       BOT_WEBHOOK_URL: http://chess:8082/bot/moves
       BOT_TOKEN_FILE: /run/secrets/chess_bot_token
@@ -362,7 +362,7 @@ services:
     networks:
       - internal
     healthcheck:
-      test: ["CMD", "/usr/local/bin/stockfish-server", "healthcheck"]
+      test: ["CMD", "/usr/local/bin/chess-bot-server", "healthcheck"]
       interval: 10s
       timeout: 3s
       retries: 3

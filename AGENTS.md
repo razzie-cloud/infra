@@ -26,7 +26,7 @@
   Tags match published Git tags exactly,
   including any `v` prefix. Images must be published before deployment; changing
   a service checkout does not publish them.
-- PostgreSQL, Valkey, NATS, the broker and Stockfish use the `internal` overlay. Gateway, Files, Notes,
+- PostgreSQL, Valkey, NATS, the broker and the chess bot worker use the `internal` overlay. Gateway, Files, Notes,
   Chess, Sudoku, RazChess and GeoIP join `internal` and `web`; Caddy, Dozzle, whoami, UUID,
   0x40hues, and the public landing service join `web`. Only Caddy publishes
   ingress ports (80/443). Keep databases and broker APIs private.
@@ -82,15 +82,16 @@
   its old chess.<DOMAIN> route, deploy extras first to move that hostname
   advertisement before deploying core Chess. Preserve its Valkey data and grant;
   read the cutover/rollback procedure in operations.md.
-- Stockfish is a private core worker built from Chess's `Dockerfile.bot`; its
-  `ghcr.io/razzie-cloud/chess-stockfish` image uses the same `CHESS_IMAGE_TAG` as
-  Chess. Publish both companion images before deployment. Keep one worker replica,
+- The chess bot service is a private core worker built from Chess's `Dockerfile.bot`; its
+  `ghcr.io/razzie-cloud/chess-bot` image uses the same `CHESS_IMAGE_TAG` as
+  Chess. Both Stockfish and Patricia share one queue. Publish both companion
+  images before deployment. Keep one worker replica,
   stop-first updates, 1.25 CPU / 512 MiB limits, the internal-only network and no
   Caddy labels/host ports. `chess_bot_token` is generated/reused by the deploy helper
   and mounted UID/GID 10001, mode 0400 into both services through `BOT_TOKEN_FILE`.
   Never put its raw value in `.env` or rendered configuration. Export
   `CHESS_BOT_QUEUE_SIZE` through Make; retain bot-secret support in broker none mode.
-  Read docs/operations.md#chess-stockfish-worker for endpoint/readiness details.
+  Read docs/operations.md#chess-bot-worker for endpoint/readiness details.
 - Caddy configuration uses service deployment labels. Keep every files management path,
   including `/_auth/callback`, behind forward auth. Strip incoming identity
   headers before authentication and copy verified identity headers from the

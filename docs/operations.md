@@ -125,12 +125,12 @@ before removing an old cache directory. The cache contains only disposable
 asset responses. Preserve the TLS and configuration volumes. Browsers can
 retain a cached first-party asset for up to one minute.
 
-## Chess Stockfish worker
+## Chess bot worker
 
-Core deployment includes a private `stockfish` service and enables bot play in
+Core deployment includes a private `chess-bot` service and enables bot play in
 both Chess replicas. Publish a Chess release containing the bot integration:
 its release workflow builds `ghcr.io/razzie-cloud/chess` and the companion
-`ghcr.io/razzie-cloud/chess-stockfish` from `Dockerfile.bot` at the same tag.
+`ghcr.io/razzie-cloud/chess-bot` from `Dockerfile.bot` at the same tag.
 Select that `CHESS_IMAGE_TAG` in `.env`. The existing parent `make latest-tags`
 selects this shared release tag; preflight must be able to pull **both** images
 before deployment creates secrets or changes services.
@@ -146,7 +146,8 @@ with UID/GID 10001 and mode 0400 and use `BOT_TOKEN_FILE` to read it. Bot-token
 creation and mounting also apply in explicit broker `none` mode; the bot
 credential is independent of broker credentials.
 
-The worker runs one replica, one search at a time, with hard limits of 1.25 CPU
+The worker supports Stockfish and Patricia in one shared FIFO. It runs one
+replica, one search at a time, with hard limits of 1.25 CPU
 and 512 MiB. Stop-first updates avoid overlapping worker tasks during replacement.
 `CHESS_BOT_QUEUE_SIZE` (default 8, range 1–32) controls accepted jobs including the
 current turn. Set it in `.env` or use a Make override. Rejected/lost jobs retry
@@ -155,10 +156,18 @@ queue. The helper waits for the worker's readiness alongside the other apps.
 
 The worker joins only `internal`, has no published port or Caddy labels, and uses
 `http://chess:8082/bot/moves` for callbacks. Chess calls
-`http://stockfish:8080/jobs`; port 8082 is never routed through the browser hosts.
+`http://chess-bot:8080/jobs`; port 8082 is never routed through the browser hosts.
 Do not expose either endpoint publicly. The worker needs no broker grant,
 database, persistence volume or DNS record. See the Chess repository's
-`docs/stockfish.md` for the API and match-state contract.
+`docs/bots.md` for the API and match-state contract.
+
+For the Stockfish-only upgrade, stop both old Chess replicas/dispatchers before
+introducing engine selections; old code omits the persisted engine in job
+requests. Upgrade the worker and both apps together. Migration 00004 preserves
+existing Stockfish choices and pending jobs. After rollout and readiness checks,
+explicitly remove the obsolete `<stack>_stockfish` service: deployment does not
+prune it. Reuse the current `chess_bot_token` secret. These changes do not require
+new database grants or volumes.
 
 ## PostgreSQL major upgrade
 

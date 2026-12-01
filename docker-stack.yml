@@ -56,7 +56,6 @@ services:
         caddy_1: home.${DOMAIN:-razzie.cloud}
         caddy_1.@assets.method: GET HEAD
         caddy_1.@assets.path: /landing.css /assets/*
-        caddy_1.@assets.expression: "',${CADDY_PUBLIC_ASSET_HOSTS:-},'.contains(',home,')"
         caddy_1.route.0_route: "@assets"
         caddy_1.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
         caddy_1.route.1_request_header: -X-Auth-Request-User
@@ -225,7 +224,6 @@ services:
         caddy: files.${DOMAIN:-razzie.cloud}
         caddy.@assets.method: GET HEAD
         caddy.@assets.path: /static/*
-        caddy.@assets.expression: "',${CADDY_PUBLIC_ASSET_HOSTS:-},'.contains(',files,')"
         caddy.route.0_route: "@assets"
         caddy.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
         caddy.route.1_request_header: -X-Auth-Request-User
@@ -270,7 +268,6 @@ services:
         caddy: notes.${DOMAIN:-razzie.cloud}
         caddy.@assets.method: GET HEAD
         caddy.@assets.path: /static/*
-        caddy.@assets.expression: "',${CADDY_PUBLIC_ASSET_HOSTS:-},'.contains(',notes,')"
         caddy.route.0_route: "@assets"
         caddy.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
         caddy.route.1_request_header: -X-Auth-Request-User
@@ -316,7 +313,6 @@ services:
         caddy: chess.${DOMAIN:-razzie.cloud}
         caddy.@assets.method: GET HEAD
         caddy.@assets.path: /static/*
-        caddy.@assets.expression: "',${CADDY_PUBLIC_ASSET_HOSTS:-},'.contains(',chess,')"
         caddy.route.0_route: "@assets"
         caddy.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
         caddy.route.1_request_header: -X-Auth-Request-User
@@ -402,7 +398,6 @@ services:
         caddy: sudoku.${DOMAIN:-razzie.cloud}
         caddy.@assets.method: GET HEAD
         caddy.@assets.path: /static/*
-        caddy.@assets.expression: "',${CADDY_PUBLIC_ASSET_HOSTS:-},'.contains(',sudoku,')"
         caddy.route.0_route: "@assets"
         caddy.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
         caddy.route.1_request_header: -X-Auth-Request-User

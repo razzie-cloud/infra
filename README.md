@@ -30,10 +30,11 @@ cp .env.example .env
 
 Set the seven platform service image tags in `.env` to published releases. Keep
 image selections in this ignored file. In the parent checkout, `make latest-tags`
-selects stable tags for the gateway, broker, Files, Notes, Chess, Sudoku and landing, including
-`LANDING_IMAGE_TAG`. Confirm their images are published before deploying. See the
+selects stable tags for the gateway, broker, Files, Notes, Chess, Sudoku and landing.
+It also sets `CADDY_IMAGE` to the newest infra release available in GHCR.
+Confirm the application images are published before deploying. See the
 landing [build instructions](https://github.com/razzie-cloud/landing#releases).
-Set `CADDY_IMAGE` to a published infra Caddy build. Swarm creates the cache
+For standalone infra, set `CADDY_IMAGE` to a published build. Swarm creates the cache
 volume on the ingress manager. [Static asset caching](docs/operations.md#static-asset-caching)
 RazChess, UUID, GeoIP and 0x40hues use fixed defaults in `extra/*.yml`; their
 image tag variables in `.env.example` allow explicit overrides and are left
@@ -57,8 +58,8 @@ there are no Notes-specific provider Docker secrets or credential environment
 variables. PostgreSQL stores durable connections and crypt passwords alongside
 the rebuildable content index. Preserve database backups, gateway identities,
 crypt recovery downloads and S3 content. Optional NOTES_S3_* settings only govern
-operator-managed egress exceptions. Each platform service remote must have a stable release tag before
-`make latest-tags` can select all seven image tags. See
+operator-managed egress exceptions. `make latest-tags` requires a stable release
+tag for each platform service and a published Caddy build. See
 [Notes](https://github.com/razzie-cloud/notes#readme) for setup and recovery.
 
 Run from this directory:

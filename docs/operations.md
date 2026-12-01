@@ -18,8 +18,9 @@ In a parent Razzie Cloud checkout, `make latest-tags` discovers remote stable pl
 releases and initializes or updates this file automatically. It does not query
 RazChess, UUID, GeoIP or 0x40hues remotes or change their overrides.
 Discovery includes `LANDING_IMAGE_TAG`, `CHESS_IMAGE_TAG` and `SUDOKU_IMAGE_TAG` from their independent
-repositories. Every platform remote needs a published stable release before tag
-selection can succeed; one failure preserves the selected environment file.
+repositories. It sets `CADDY_IMAGE` from the newest infra release with a GHCR
+manifest. Every platform remote needs a stable Git tag. A selection failure
+preserves the current environment file.
 
 Run from this directory:
 
@@ -94,13 +95,12 @@ compaction and the working set. Keep one Caddy writer per cache and use
 stop-first replacement. Inspect `Cache-Status` on synthetic asset requests to
 verify hits.
 
-`CADDY_STATIC_CACHE_POLICY=asset_cache_disk` enables read-through caching.
-Publish and select the updated first-party app images and confirm all tasks
-serve their bundled assets directly before adding their host names to
-`CADDY_PUBLIC_ASSET_HOSTS`. Enter a comma-separated list without spaces from
-`home,files,notes,chess,sudoku`. Roll out one entry at a time. The apex, Gateway
-and both share hosts already have public assets. Cache requests use the original
-host in their keys and exclude query strings and ranges.
+`CADDY_STATIC_CACHE_POLICY=asset_cache_disk` enables read-through caching for
+eligible static requests matched by the Caddy labels. The public asset routes
+also run with the cache off. Select app images that serve bundled assets
+without gateway identity. During an upgrade, older tasks that still require
+identity may return 401 for assets until Swarm replaces them. Cache keys include
+the original host, and requests with query strings or ranges bypass the cache.
 
 The Dozzle route keeps admin authorization on every request, including
 cache hits. Its allowlist covers the verified version's hashed Vite bundles
@@ -115,8 +115,8 @@ the core stack before publishing asset-route labels in the extra stacks.
 Set `CADDY_STATIC_CACHE_POLICY=asset_cache_off` and redeploy core to bypass
 the cache during recovery. If a custom cache directory is unavailable, unset
 `CADDY_CACHE_DIR` to use the default volume.
-To roll back an app image that requires gateway
-auth for static files, remove that app from `CADDY_PUBLIC_ASSET_HOSTS` first.
+Before rolling back to an app image that requires gateway identity for static
+files, remove its public asset route so those requests go through forward auth.
 For a bad asset release, switch to a fresh cache directory. Stop the writer
 before removing an old cache directory. The cache contains only disposable
 asset responses. Preserve the TLS and configuration volumes. Browsers can

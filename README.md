@@ -28,7 +28,7 @@ cd infra
 cp .env.example .env
 ```
 
-Set the seven platform service image tags in `.env` to published releases. Keep
+Set the eight platform service image tags in `.env` to published releases. Keep
 image selections in this ignored file. In the parent checkout, `make latest-tags`
 selects stable tags for the gateway, broker, Files, Notes, Chess, Sudoku and landing.
 It also sets `CADDY_IMAGE` to the newest infra release available in GHCR.
@@ -124,7 +124,7 @@ The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
 (default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, and Logs; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
-for an existing Swarm deployment; rename `landing_apps_v5` in both config declaration
+for an existing Swarm deployment; rename `landing_apps_v6` in both config declaration
 and service reference before deploying another changed file. The Logs link is visible
 to everyone on the public homepage; gateway admin authorization protects access to Dozzle.
 `DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes, Chess and Sudoku. Gateway
@@ -148,3 +148,10 @@ Both pages share startup/restart availability: failed startup key discovery
 restarts the combined service. When upgrading from two services, explicitly
 remove the obsolete `<stack>_home` service after rollout; deployment does not
 prune removed services automatically.
+
+Planner is a private first-party app at `planner.<DOMAIN>`, using
+`PLANNER_IMAGE_TAG` and the `postgres/planner` broker grant. Publish its component
+commit and GHCR image before selecting that tag or deploying. Two replicas share
+revision-checked PostgreSQL boards. Its source is in the parent `planner/`
+submodule; see the service reference there. The updated landing list uses the
+new Docker config name `landing_apps_v6` so existing deployments can replace it.

@@ -47,11 +47,11 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.policy = object{"version": 1, "deployment_id": "test-deploy", "key_id": "k1", "accepted_key_ids": []any{"k1"}, "clients": clients}
 	services := object{}
-	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "chess", "chess-bot", "sudoku", "postgres", "valkey"} {
+	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "chess", "chess-bot", "sudoku", "planner", "postgres", "valkey"} {
 		services[name] = object{"image": "test/" + name + ":selected", "environment": object{}, "deploy": object{"replicas": 1}}
 	}
 	at(obj(services["database-broker"]), "healthcheck")["test"] = []any{"CMD", "/database-broker", "healthcheck"}
-	for _, c := range []string{"access_gateway", "files", "notes", "chess", "sudoku"} {
+	for _, c := range []string{"access_gateway", "files", "notes", "chess", "sudoku", "planner"} {
 		at(obj(services[str(apps[c])]), "environment")["POSTGRES_URI_FROM"] = "http://database-broker:8080/v1/instances/postgres/" + c + "/uri"
 	}
 	at(obj(services["access-gateway"]), "environment")["REDIS_URI_FROM"] = "http://database-broker:8080/v1/instances/valkey/access_gateway/uri"
@@ -157,7 +157,7 @@ func TestRedeployAndPolicyEdits(t *testing.T) {
 	equal(t, obj(broker["environment"])["HEALTH_PORT"], "8081")
 	equal(t, obj(broker["environment"])["TLS_CERT_FILE"], "/run/configs/broker_cert.pem")
 	lengths := f.lengths()
-	if len(lengths) != 11 || kindCount(f.state, "master") != 1 {
+	if len(lengths) != 12 || kindCount(f.state, "master") != 1 {
 		t.Fatal("unexpected initial secrets")
 	}
 	count := generationCount(f.state)
@@ -249,7 +249,7 @@ func TestGenerationFailuresAndRetry(t *testing.T) {
 	}
 	f.execute(true)
 	equal(t, kindCount(f.state, "master"), 1)
-	equal(t, len(f.lengths()), 11)
+	equal(t, len(f.lengths()), 12)
 }
 func TestLongNamesPreserveIdentities(t *testing.T) {
 	f := newFixture(t)
@@ -420,11 +420,11 @@ func TestPartialClientRetry(t *testing.T) {
 	equal(t, kindCount(f.state, "token"), 2)
 	delete(f.state, "fail_client")
 	f.execute(true)
-	equal(t, len(f.lengths()), 11)
+	equal(t, len(f.lengths()), 12)
 }
 
 func TestBoardGameBrokerMountsAndReplicaReadiness(t *testing.T) {
-	for _, app := range []string{"chess", "sudoku"} {
+	for _, app := range []string{"chess", "sudoku", "planner"} {
 		t.Run(app, func(t *testing.T) {
 			f := newFixture(t)
 			at(obj(obj(obj(f.state["base"])["services"])[app]), "deploy")["replicas"] = 2
@@ -498,7 +498,7 @@ func TestLostReplacedMaster(t *testing.T) {
 	original["ID"] = "replacement"
 	obj(f.state["secret"])[master] = original
 	f.execute(false)
-	equal(t, len(f.lengths()), 11)
+	equal(t, len(f.lengths()), 12)
 }
 func TestRotationRevocation(t *testing.T) {
 	f := newFixture(t)

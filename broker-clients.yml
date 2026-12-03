@@ -31,6 +31,11 @@ clients:
     allow:
       - adapter: postgres
         instance: sudoku
+  planner:
+    generation: 1
+    allow:
+      - adapter: postgres
+        instance: planner
   # Public RazChess uses its own Valkey instance, separate from core Chess.
   razchess:
     generation: 1

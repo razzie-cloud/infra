@@ -27,7 +27,7 @@ volumes:
   dozzle_data:
 
 configs:
-  landing_apps_v5:
+  landing_apps_v6:
     file: ${LANDING_APPS_FILE:-./landing-apps.json}
   nats_config:
     file: ${NATS_IDENTITY_DIR:-./.local/nats}/nats.conf
@@ -41,7 +41,7 @@ services:
       ACCESS_GATEWAY_URL: http://access-gateway:8080
       APPS_CONFIG_FILE: /etc/landing/apps.json
     configs:
-      - source: landing_apps_v5
+      - source: landing_apps_v6
         target: /etc/landing/apps.json
     networks:
       - web
@@ -398,6 +398,40 @@ services:
       replicas: 2
       labels:
         caddy: sudoku.${DOMAIN:-razzie.cloud}
+        caddy.@assets.method: GET HEAD
+        caddy.@assets.path: /static/*
+        caddy.route.0_route: "@assets"
+        caddy.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
+        caddy.route.1_request_header: -X-Auth-Request-User
+        caddy.route.2_request_header: -X-Auth-Request-Name
+        caddy.route.3_request_header: -X-Auth-Request-Token
+        caddy.route.4_forward_auth: access-gateway:8080
+        caddy.route.4_forward_auth.uri: /forward_auth
+        caddy.route.4_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
+        caddy.route.5_reverse_proxy: "{{upstreams 8080}}"
+      restart_policy:
+        condition: on-failure
+
+  planner:
+    image: ghcr.io/razzie-cloud/planner:${PLANNER_IMAGE_TAG:?Set PLANNER_IMAGE_TAG in infra/.env}
+    environment:
+      ACCESS_GATEWAY_URL: http://access-gateway:8080
+      POSTGRES_URI_FROM: http://database-broker:8080/v1/instances/postgres/planner/uri
+      ORIGIN: https://planner.${DOMAIN:-razzie.cloud}
+      LANDING_ORIGIN: https://home.${DOMAIN:-razzie.cloud}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/planner", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - internal
+      - web
+    deploy:
+      replicas: 2
+      labels:
+        caddy: planner.${DOMAIN:-razzie.cloud}
         caddy.@assets.method: GET HEAD
         caddy.@assets.path: /static/*
         caddy.route.0_route: "@assets"

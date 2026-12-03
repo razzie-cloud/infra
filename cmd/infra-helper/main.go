@@ -90,7 +90,7 @@ func labels(o object) object { return obj(obj(o["Spec"])["Labels"]) }
 
 const label = "io.razzie.broker."
 
-var apps = object{"access_gateway": "access-gateway", "files": "files", "notes": "notes", "chess": "chess", "sudoku": "sudoku"}
+var apps = object{"access_gateway": "access-gateway", "files": "files", "notes": "notes", "chess": "chess", "sudoku": "sudoku", "planner": "planner"}
 
 func extend(m object, more object) object {
 	n := clone(m)

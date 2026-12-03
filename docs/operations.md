@@ -5,7 +5,7 @@ See the [README](../README.md) for prerequisites and first deployment, and
 
 ## Image selection and deployment
 
-Copy `.env.example` to `.env` and set the seven platform service image tags to
+Copy `.env.example` to `.env` and set the eight platform service image tags to
 published releases. The example contains third-party image tags and operator defaults;
 RazChess, UUID, GeoIP and 0x40hues live in `extra/`, with fixed defaults and optional image tag overrides.
 Other image tags must be supplied explicitly. Keep platform release selections
@@ -400,7 +400,7 @@ Never enable proxy access logging that records `/watch/*` capability URLs.
 Publish the independent Chess repository/commit and image before selecting
 `CHESS_IMAGE_TAG`. Parent registration is pending while its remote is unavailable;
 never publish a parent pin referencing an unavailable commit. Prepare DNS/TLS for
-`shared-chess.<DOMAIN>`. The landing app list uses the `chess` knight icon and Docker config `landing_apps_v5`;
+`shared-chess.<DOMAIN>`. The landing app list uses the `chess` knight icon and Docker config `landing_apps_v6`;
 publish a Landing image with that icon before selecting it for rollout.
 Validate the core and extra stack/helper checks before any separately authorized
 rollout. Source changes and successful config validation do not deploy anything.
@@ -557,7 +557,7 @@ The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
 (default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku and Logs; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
-for an existing Swarm deployment; rename `landing_apps_v5` in both config declaration
+for an existing Swarm deployment; rename `landing_apps_v6` in both config declaration
 and service reference before deploying another changed file. The public homepage shows
 the Logs link to everyone; Dozzle remains protected by gateway admin authorization.
 `DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes, Chess and Sudoku. Gateway
@@ -599,3 +599,14 @@ Both pages share startup/restart availability: failed startup key discovery
 restarts the combined service. When upgrading from two services, explicitly
 remove the obsolete `<stack>_home` service after rollout; deployment does not
 prune removed services automatically.
+
+## Planner release
+
+Publish the Planner and infra commits, then a tagged `ghcr.io/razzie-cloud/planner`
+image before publishing the parent pins or selecting `PLANNER_IMAGE_TAG`. Prepare
+DNS/TLS for `planner.<DOMAIN>`. Core deployment provisions the scoped `planner`
+broker token and PostgreSQL instance; both replicas share the database without
+sticky routing. Back up that whole database. No application S3/Valkey backend or
+new operator-managed planner secret is needed. The landing app-list update uses
+`landing_apps_v6`; keep its declaration and service reference together. Do not
+apply validation placeholder tags to a live stack.

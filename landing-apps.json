@@ -25,6 +25,12 @@
       "icon": "sudoku"
     },
     {
+      "name": "Planner",
+      "subdomain": "planner",
+      "description": "Plan work with cards and boards you move by hand.",
+      "icon": "notes"
+    },
+    {
       "name": "Logs",
       "subdomain": "logs",
       "description": "View container logs. Administrator access required.",

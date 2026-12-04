@@ -3,37 +3,37 @@
     {
       "name": "Files",
       "subdomain": "files",
-      "description": "Browse, upload, and share your files.",
+      "description": "Store and share files.",
       "icon": "files"
     },
     {
       "name": "Notes",
       "subdomain": "notes",
-      "description": "Write, find, and keep your Markdown notes.",
+      "description": "Your Markdown notebook.",
       "icon": "notes"
     },
     {
       "name": "Chess",
       "subdomain": "chess",
-      "description": "Play private matches and solve curated chess puzzles.",
+      "description": "Matches and puzzles.",
       "icon": "chess"
     },
     {
       "name": "Sudoku",
       "subdomain": "sudoku",
-      "description": "Play random Sudoku games and solve puzzle collections.",
+      "description": "Games and puzzle collections.",
       "icon": "sudoku"
     },
     {
       "name": "Planner",
       "subdomain": "planner",
-      "description": "Plan work with cards and boards you move by hand.",
-      "icon": "notes"
+      "description": "Plan and organize your projects with boards and cards.",
+      "icon": "planner"
     },
     {
       "name": "Logs",
       "subdomain": "logs",
-      "description": "View container logs. Administrator access required.",
+      "description": "View container logs.",
       "icon": "code"
     }
   ]

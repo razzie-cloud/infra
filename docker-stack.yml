@@ -27,7 +27,7 @@ volumes:
   dozzle_data:
 
 configs:
-  landing_apps_v6:
+  landing_apps_v7:
     file: ${LANDING_APPS_FILE:-./landing-apps.json}
   nats_config:
     file: ${NATS_IDENTITY_DIR:-./.local/nats}/nats.conf
@@ -41,7 +41,7 @@ services:
       ACCESS_GATEWAY_URL: http://access-gateway:8080
       APPS_CONFIG_FILE: /etc/landing/apps.json
     configs:
-      - source: landing_apps_v6
+      - source: landing_apps_v7
         target: /etc/landing/apps.json
     networks:
       - web

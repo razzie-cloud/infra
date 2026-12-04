@@ -400,7 +400,7 @@ Never enable proxy access logging that records `/watch/*` capability URLs.
 Publish the independent Chess repository/commit and image before selecting
 `CHESS_IMAGE_TAG`. Parent registration is pending while its remote is unavailable;
 never publish a parent pin referencing an unavailable commit. Prepare DNS/TLS for
-`shared-chess.<DOMAIN>`. The landing app list uses the `chess` knight icon and Docker config `landing_apps_v6`;
+`shared-chess.<DOMAIN>`. The landing app list uses the `chess` knight icon and Docker config `landing_apps_v7`;
 publish a Landing image with that icon before selecting it for rollout.
 Validate the core and extra stack/helper checks before any separately authorized
 rollout. Source changes and successful config validation do not deploy anything.
@@ -557,9 +557,10 @@ The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
 (default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku and Logs; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
-for an existing Swarm deployment; rename `landing_apps_v6` in both config declaration
-and service reference before deploying another changed file. The public homepage shows
-the Logs link to everyone; Dozzle remains protected by gateway admin authorization.
+for an existing Swarm deployment; rename `landing_apps_v7` in both config declaration
+and service reference before deploying another changed file. Landing shows Logs
+only in signed-in administrators’ Administration section;
+Dozzle remains protected by gateway admin authorization.
 `DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes, Chess and Sudoku. Gateway
 uses the public apex for `LANDING_ORIGIN` and Home for `HOME_ORIGIN`, so its logo
 returns signed-out visitors to the public landing page.
@@ -608,5 +609,5 @@ DNS/TLS for `planner.<DOMAIN>`. Core deployment provisions the scoped `planner`
 broker token and PostgreSQL instance; both replicas share the database without
 sticky routing. Back up that whole database. No application S3/Valkey backend or
 new operator-managed planner secret is needed. The landing app-list update uses
-`landing_apps_v6`; keep its declaration and service reference together. Do not
+`landing_apps_v7`; keep its declaration and service reference together. Do not
 apply validation placeholder tags to a live stack.

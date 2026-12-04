@@ -124,9 +124,10 @@ The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
 (default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, and Logs; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
-for an existing Swarm deployment; rename `landing_apps_v6` in both config declaration
-and service reference before deploying another changed file. The Logs link is visible
-to everyone on the public homepage; gateway admin authorization protects access to Dozzle.
+for an existing Swarm deployment; rename `landing_apps_v7` in both config declaration
+and service reference before deploying another changed file. Logs appears only
+in signed-in administrators’ Administration section;
+gateway admin authorization continues to protect access to Dozzle.
 `DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes, Chess and Sudoku. Gateway
 uses the public apex for `LANDING_ORIGIN` and Home for `HOME_ORIGIN`, so its logo
 returns signed-out visitors to the public landing page.
@@ -154,4 +155,4 @@ Planner is a private first-party app at `planner.<DOMAIN>`, using
 commit and GHCR image before selecting that tag or deploying. Two replicas share
 revision-checked PostgreSQL boards. Its source is in the parent `planner/`
 submodule; see the service reference there. The updated landing list uses the
-new Docker config name `landing_apps_v6` so existing deployments can replace it.
+new Docker config name `landing_apps_v7` so existing deployments can replace it.

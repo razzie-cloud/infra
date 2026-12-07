@@ -17,5 +17,10 @@ application stack is a separate step in the [infra quickstart](../README.md).
    docker --context razcloud info
    ```
 
+The OpenSSH server follows the NixOS 26.11 stable channel. The configured hourly
+automatic upgrades pick up and activate fixes published to that channel without
+manual revision updates. Advance this source to a supported release before
+26.11 reaches end of support; an expired channel no longer receives fixes.
+
 Initialize Swarm before deploying the stack. [harness.nix](harness.nix) is an
 optional, separate runner setup and is not imported by the main configuration.

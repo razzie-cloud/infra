@@ -256,6 +256,7 @@ services:
       ACCESS_GATEWAY_URL: http://access-gateway:8080
       POSTGRES_URI_FROM: http://database-broker:8080/v1/instances/postgres/notes/uri
       ORIGIN: https://notes.${DOMAIN:-razzie.cloud}
+      SHARE_ORIGIN: https://shared-notes.${DOMAIN:-razzie.cloud}
       LANDING_ORIGIN: https://home.${DOMAIN:-razzie.cloud}
       S3_ALLOWED_PRIVATE_ENDPOINTS: ${NOTES_S3_ALLOWED_PRIVATE_ENDPOINTS:-}
       S3_ALLOW_HTTP: ${NOTES_S3_ALLOW_HTTP:-false}
@@ -279,6 +280,18 @@ services:
         caddy.route.4_forward_auth.uri: /forward_auth
         caddy.route.4_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
         caddy.route.5_reverse_proxy: "{{upstreams 8080}}"
+        # Public capabilities use a separate host; management stays behind SSO.
+        caddy_1: shared-notes.${DOMAIN:-razzie.cloud}
+        caddy_1.@assets.method: GET HEAD
+        caddy_1.@assets.path: /static/*
+        caddy_1.route.0_request_header: -X-Auth-Request-User
+        caddy_1.route.1_request_header: -X-Auth-Request-Name
+        caddy_1.route.2_request_header: -X-Auth-Request-Token
+        caddy_1.route.3_handle: /s/*
+        caddy_1.route.3_handle.reverse_proxy: "{{upstreams 8080}}"
+        caddy_1.route.4_route: "@assets"
+        caddy_1.route.4_route.import: "public_asset_proxy {{upstreams 8080}}"
+        caddy_1.route.5_handle.respond: "404"
       restart_policy:
         condition: on-failure
 

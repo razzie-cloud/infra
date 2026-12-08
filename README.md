@@ -41,7 +41,7 @@ image tag variables in `.env.example` allow explicit overrides and are left
 unchanged by `make latest-tags`.
 
 By default, the stack uses `razzie.cloud`, `auth.razzie.cloud`, `files.razzie.cloud`,
-`home.razzie.cloud`, `notes.razzie.cloud`, `shared-files.razzie.cloud`, `logs.razzie.cloud`, `whoami.razzie.cloud`,
+`home.razzie.cloud`, `notes.razzie.cloud`, `shared-notes.razzie.cloud`, `shared-files.razzie.cloud`, `logs.razzie.cloud`, `whoami.razzie.cloud`,
 `chess.razzie.cloud`, `shared-chess.razzie.cloud`, `sudoku.razzie.cloud`, `razchess.razzie.cloud`, `uuid.razzie.cloud`, `geoip.razzie.cloud`, and `hues.razzie.cloud`.
 Set `DOMAIN=example.com` in `.env` to use another base hostname (no scheme, port,
 or trailing slash). It defaults to `razzie.cloud` and updates all Caddy host labels,

@@ -611,3 +611,23 @@ sticky routing. Back up that whole database. No application S3/Valkey backend or
 new operator-managed planner secret is needed. The landing app-list update uses
 `landing_apps_v7`; keep its declaration and service reference together. Do not
 apply validation placeholder tags to a live stack.
+
+
+### Notes public shares
+
+Notes also serves `shared-notes.<DOMAIN>` with `SHARE_ORIGIN` on that host.
+Prepare its DNS/TLS before rollout and publish a Notes image with sharing support
+before applying these labels. The public host strips incoming gateway identity,
+proxies only `/s/*` and GET/HEAD `/static/*`, and rejects all management paths.
+It stays outside `FORWARD_AUTH_ORIGINS`; preserve Host to the app.
+
+Migration 00013 adds durable shares without changing S3 objects. Back up these
+records with Notes settings and secrets, including password hashes and per-share
+session keys. Both replicas consult PostgreSQL for each public request; there is
+no authorization cache, NATS account, affinity or new Docker secret. Revocation
+applies to the next request after commit; in-flight downloads can finish. Password
+cookies survive restarts/replica changes and never bypass share expiration.
+Shares cannot grant edits; notebook and diagram-book scopes remain separate even
+when their physical S3 roots coincide. See Notes' architecture reference for
+attachment, raw-Markdown and live/path-bound behavior. Source/config changes do
+not publish an image or deploy the service.

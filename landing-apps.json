@@ -9,7 +9,7 @@
     {
       "name": "Notes",
       "subdomain": "notes",
-      "description": "Your Markdown notebook.",
+      "description": "Your Markdown notes and Mermaid diagrams",
       "icon": "notes"
     },
     {

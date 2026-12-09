@@ -28,7 +28,7 @@ cd infra
 cp .env.example .env
 ```
 
-Set the eight platform service image tags in `.env` to published releases. Keep
+Set the nine platform service image tags in `.env` to published releases. Keep
 image selections in this ignored file. In the parent checkout, `make latest-tags`
 selects stable tags for the gateway, broker, Files, Notes, Chess, Sudoku and landing.
 It also sets `CADDY_IMAGE` to the newest infra release available in GHCR.
@@ -156,3 +156,9 @@ commit and GHCR image before selecting that tag or deploying. Two replicas share
 revision-checked PostgreSQL boards. Its source is in the parent `planner/`
 submodule; see the service reference there. The updated landing list uses the
 new Docker config name `landing_apps_v7` so existing deployments can replace it.
+
+Dev Tools runs at `devtools.<DOMAIN>` with two stateless replicas and
+`DEVTOOLS_IMAGE_TAG`. It verifies Gateway identity and needs no broker grant or
+persistent app volume. Set optional `DEVTOOLS_DNS_DOH_URL` for a compatible HTTPS
+JSON DoH resolver. Publish the component image before selecting its tag. The
+app-list change uses `landing_apps_v8`; no rollout is implied by source changes.

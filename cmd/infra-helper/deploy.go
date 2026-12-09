@@ -373,7 +373,7 @@ func (d *deployment) acceptance(final object, readinessOnly bool) {
 		probe = append(probe, "--readiness-only")
 	}
 	var ready []string
-	for _, name := range []string{"access-gateway", "files", "notes", "chess", "chess-bot", "sudoku", "planner"} {
+	for _, name := range []string{"access-gateway", "files", "notes", "chess", "chess-bot", "sudoku", "planner", "devtools"} {
 		s := obj(obj(final["services"])[name])
 		if len(s) == 0 || str(obj(s["deploy"])["replicas"]) == "0" {
 			continue

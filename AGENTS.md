@@ -180,7 +180,7 @@ The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
 (default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, Planner and Logs; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
-for an existing Swarm deployment; rename `landing_apps_v7` in both config declaration
+for an existing Swarm deployment; rename `landing_apps_v8` in both config declaration
 and service reference before deploying another changed file. Landing shows Logs
 only in signed-in administrators’ Administration section;
 Dozzle remains protected by gateway admin authorization.
@@ -250,3 +250,8 @@ Both pages share startup/restart availability: failed startup key discovery
 restarts the combined service. When upgrading from two services, explicitly
 remove the obsolete `<stack>_home` service after rollout; deployment does not
 prune removed services automatically.
+
+Dev Tools joins internal/web for private Gateway discovery and bounded HTTPS DNS
+egress. It uses two stateless replicas and DEVTOOLS_IMAGE_TAG, without a broker
+grant or app secrets. Only its DNS API sends user input to the server. Keep
+DEVTOOLS_DNS_DOH_URL operator-only and the private readiness acceptance checks.

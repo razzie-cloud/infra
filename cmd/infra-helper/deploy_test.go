@@ -47,7 +47,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.policy = object{"version": 1, "deployment_id": "test-deploy", "key_id": "k1", "accepted_key_ids": []any{"k1"}, "clients": clients}
 	services := object{}
-	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "chess", "chess-bot", "sudoku", "planner", "postgres", "valkey"} {
+	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "chess", "chess-bot", "sudoku", "planner", "devtools", "postgres", "valkey"} {
 		services[name] = object{"image": "test/" + name + ":selected", "environment": object{}, "deploy": object{"replicas": 1}}
 	}
 	at(obj(services["database-broker"]), "healthcheck")["test"] = []any{"CMD", "/database-broker", "healthcheck"}
@@ -688,5 +688,28 @@ func TestShellEntrypoint(t *testing.T) {
 				f.execute(true, "--check")
 			}
 		})
+	}
+}
+
+func TestDevToolsNeedsOnlyReadiness(t *testing.T) {
+	f := newFixture(t)
+	at(obj(obj(obj(f.state["base"])["services"])["devtools"]), "deploy")["replicas"] = 2
+	f.execute(true)
+	s := obj(obj(f.final()["services"])["devtools"])
+	e := obj(s["environment"])
+	if e["POSTGRES_URI_FROM"] != nil || e["BROKER_TOKEN_FILE"] != nil || len(arr(s["secrets"])) != 0 {
+		t.Fatal("Dev Tools acquired unnecessary broker credentials")
+	}
+	found := false
+	for _, command := range arr(f.state["commands"]) {
+		a := arr(command)
+		for i, v := range a {
+			if v == "--ready-addresses" && i+1 < len(a) && strings.Contains(str(a[i+1]), "10.0.0.11:8080") {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("second stateless replica missing from readiness")
 	}
 }

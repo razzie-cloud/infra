@@ -31,6 +31,12 @@
       "icon": "planner"
     },
     {
+      "name": "Dev Tools",
+      "subdomain": "devtools",
+      "description": "Developer tools in your browser.",
+      "icon": "code"
+    },
+    {
       "name": "Logs",
       "subdomain": "logs",
       "description": "View container logs.",

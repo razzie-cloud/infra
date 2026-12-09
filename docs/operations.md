@@ -5,7 +5,7 @@ See the [README](../README.md) for prerequisites and first deployment, and
 
 ## Image selection and deployment
 
-Copy `.env.example` to `.env` and set the eight platform service image tags to
+Copy `.env.example` to `.env` and set the nine platform service image tags to
 published releases. The example contains third-party image tags and operator defaults;
 RazChess, UUID, GeoIP and 0x40hues live in `extra/`, with fixed defaults and optional image tag overrides.
 Other image tags must be supplied explicitly. Keep platform release selections
@@ -631,3 +631,15 @@ Shares cannot grant edits; notebook and diagram-book scopes remain separate even
 when their physical S3 roots coincide. See Notes' architecture reference for
 attachment, raw-Markdown and live/path-bound behavior. Source/config changes do
 not publish an image or deploy the service.
+
+## Dev Tools release
+
+Publish Dev Tools component commits and a tagged `ghcr.io/razzie-cloud/devtools`
+image before selecting `DEVTOOLS_IMAGE_TAG`. Prepare DNS/TLS for
+`devtools.<DOMAIN>`. Two replicas use Gateway identity without a database,
+broker token, secrets or affinity. The helper probes each replica's readiness.
+Only DNS inputs leave the browser; `DEVTOOLS_DNS_DOH_URL` selects an
+operator-managed HTTPS endpoint compatible with Cloudflare's JSON DoH API.
+Resolver failure affects the DNS tool, not readiness. The app list uses the new
+`landing_apps_v8` config name; update both references when changing it again.
+Source/config validation is not authorization to deploy.

@@ -4,43 +4,85 @@
       "name": "Files",
       "subdomain": "files",
       "description": "Store and share files.",
-      "icon": "files"
+      "icon": "files",
+      "translations": {
+        "hu": {
+          "name": "Fájlok",
+          "description": "Tárold és oszd meg a fájljaidat."
+        }
+      }
     },
     {
       "name": "Notes",
       "subdomain": "notes",
       "description": "Your Markdown notes and Mermaid diagrams",
-      "icon": "notes"
+      "icon": "notes",
+      "translations": {
+        "hu": {
+          "name": "Jegyzetek",
+          "description": "Markdown-jegyzeteid és Mermaid-diagramjaid"
+        }
+      }
     },
     {
       "name": "Chess",
       "subdomain": "chess",
       "description": "Matches and puzzles.",
-      "icon": "chess"
+      "icon": "chess",
+      "translations": {
+        "hu": {
+          "name": "Sakk",
+          "description": "Játszmák és feladványok."
+        }
+      }
     },
     {
       "name": "Sudoku",
       "subdomain": "sudoku",
       "description": "Games and puzzle collections.",
-      "icon": "sudoku"
+      "icon": "sudoku",
+      "translations": {
+        "hu": {
+          "name": "Szudoku",
+          "description": "Játékok és feladványgyűjtemények."
+        }
+      }
     },
     {
       "name": "Planner",
       "subdomain": "planner",
       "description": "Plan and organize your projects with boards and cards.",
-      "icon": "planner"
+      "icon": "planner",
+      "translations": {
+        "hu": {
+          "name": "Tervező",
+          "description": "Tervezd és rendszerezd projektjeidet táblákkal és kártyákkal."
+        }
+      }
     },
     {
       "name": "Dev Tools",
       "subdomain": "devtools",
       "description": "Developer tools in your browser.",
-      "icon": "code"
+      "icon": "code",
+      "translations": {
+        "hu": {
+          "name": "Fejlesztői eszközök",
+          "description": "Fejlesztői eszközök a böngésződben."
+        }
+      }
     },
     {
       "name": "Logs",
       "subdomain": "logs",
       "description": "View container logs.",
-      "icon": "code"
+      "icon": "code",
+      "translations": {
+        "hu": {
+          "name": "Naplók",
+          "description": "Konténernaplók megtekintése."
+        }
+      }
     }
   ]
 }

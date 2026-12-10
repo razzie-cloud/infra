@@ -120,12 +120,17 @@ a verified cold volume archive, upgrades PostgreSQL and restores ingress after
 a SQL readiness check. Read the [upgrade and recovery procedure](docs/operations.md#postgresql-major-upgrade)
 before running it; a normal deployment does not migrate database files.
 
+Card translations live in each app's `translations` language map in the config,
+with English base names/descriptions as fallback. New cards/languages require no
+bundled card catalog changes. Config language keys are BCP 47 tags. The bilingual
+app-list revision uses `landing_apps_v9` in its declaration and service reference.
+
 The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
 (default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, and Logs; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
-for an existing Swarm deployment; rename `landing_apps_v7` in both config declaration
-and service reference before deploying another changed file. Logs appears only
+for an existing Swarm deployment; update both its declaration and service reference
+before deploying another changed file. Logs appears only
 in signed-in administrators’ Administration section;
 gateway admin authorization continues to protect access to Dozzle.
 `DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes, Chess and Sudoku. Gateway

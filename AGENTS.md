@@ -176,12 +176,17 @@ database to preserve random games and puzzle attempts.
   is separate and is not imported by the main configuration.
 - Report exactly which checks ran and any environment limitations.
 
+Card translations live in each app's `translations` language map in the config,
+with English base names/descriptions as fallback. New cards/languages require no
+bundled card catalog changes. Config language keys are BCP 47 tags. The bilingual
+app-list revision uses `landing_apps_v9` in its declaration and service reference.
+
 The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
 (default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, Planner and Logs; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
-for an existing Swarm deployment; rename `landing_apps_v8` in both config declaration
-and service reference before deploying another changed file. Landing shows Logs
+for an existing Swarm deployment; update both its declaration and service reference
+before deploying another changed file. Landing shows Logs
 only in signed-in administrators’ Administration section;
 Dozzle remains protected by gateway admin authorization.
 `DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes, Chess, Sudoku and Planner. Gateway

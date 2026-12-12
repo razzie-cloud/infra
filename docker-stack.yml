@@ -16,6 +16,9 @@ networks:
     attachable: true
   internal:
     driver: overlay
+  monitoring:
+    driver: overlay
+    internal: true
 
 volumes:
   postgres_data:
@@ -25,9 +28,23 @@ volumes:
   caddy_config:
   caddy_cache:
   dozzle_data:
+  prometheus_data:
+  grafana_data:
 
 configs:
-  landing_apps_v9:
+  prometheus_v1:
+    file: ./monitoring/prometheus.yml
+  grafana_settings_v1:
+    file: ./monitoring/grafana.ini
+  grafana_datasources_v1:
+    file: ./monitoring/datasources.yml
+  grafana_providers_v1:
+    file: ./monitoring/dashboards.yml
+  caddy_dashboard_en_v1:
+    file: ./monitoring/dashboards/caddy-en.json
+  caddy_dashboard_hu_v1:
+    file: ./monitoring/dashboards/caddy-hu.json
+  landing_apps_v10:
     file: ${LANDING_APPS_FILE:-./landing-apps.json}
   nats_config:
     file: ${NATS_IDENTITY_DIR:-./.local/nats}/nats.conf
@@ -41,7 +58,7 @@ services:
       ACCESS_GATEWAY_URL: http://access-gateway:8080
       APPS_CONFIG_FILE: /etc/landing/apps.json
     configs:
-      - source: landing_apps_v9
+      - source: landing_apps_v10
         target: /etc/landing/apps.json
     networks:
       - web
@@ -494,6 +511,91 @@ services:
         condition: on-failure
 
 
+  prometheus:
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 30s
+    image: prom/prometheus:${PROMETHEUS_IMAGE_TAG:?Set PROMETHEUS_IMAGE_TAG in infra/.env}
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
+    configs:
+      - source: prometheus_v1
+        target: /etc/prometheus/prometheus.yml
+    volumes:
+      - prometheus_data:/prometheus
+    networks:
+      - monitoring
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      update_config:
+        order: stop-first
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+      restart_policy:
+        condition: on-failure
+
+  grafana:
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 30s
+    image: grafana/grafana:${GRAFANA_IMAGE_TAG:?Set GRAFANA_IMAGE_TAG in infra/.env}
+    environment:
+      GF_SERVER_ROOT_URL: https://metrics.${DOMAIN:-razzie.cloud}
+      GF_SECURITY_COOKIE_SECURE: "true"
+    configs:
+      - source: grafana_settings_v1
+        target: /etc/grafana/grafana.ini
+      - source: grafana_datasources_v1
+        target: /etc/grafana/provisioning/datasources/prometheus.yml
+      - source: grafana_providers_v1
+        target: /etc/grafana/provisioning/dashboards/caddy.yml
+      - source: caddy_dashboard_en_v1
+        target: /etc/grafana/dashboards/caddy-en.json
+      - source: caddy_dashboard_hu_v1
+        target: /etc/grafana/dashboards/caddy-hu.json
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - web
+      - monitoring
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      update_config:
+        order: stop-first
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+      labels:
+        caddy: metrics.${DOMAIN:-razzie.cloud}
+        caddy.route.0_request_header: -X-Auth-Request-*
+        caddy.route.1_request_header: -Remote-*
+        caddy.route.2_request_header: -X-WEBAUTH-*
+        caddy.route.3_forward_auth: access-gateway:8080
+        caddy.route.3_forward_auth.uri: /forward_auth/admin
+        caddy.route.3_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name
+        caddy.route.4_request_header: -Authorization
+        caddy.route.5_reverse_proxy: "{{upstreams 3000}}"
+      restart_policy:
+        condition: on-failure
+
   # One log viewer per node; Swarm mode discovers peers over the overlay.
   dozzle:
     image: amir20/dozzle:${DOZZLE_IMAGE_TAG:?Set DOZZLE_IMAGE_TAG in infra/.env}
@@ -550,7 +652,10 @@ services:
     image: ${CADDY_IMAGE:?Set CADDY_IMAGE to the published Razzie Cloud Caddy image}
     command: ["caddy", "docker-proxy"]
     networks:
-      - web
+      web:
+      monitoring:
+        aliases:
+          - caddy-metrics
     ports:
       # Preserve client IPs for GeoIP; the Swarm routing mesh replaces them.
       - target: 80
@@ -582,6 +687,10 @@ services:
       restart_policy:
         condition: on-failure
       labels:
+        # Separate global options from the existing snippet; never publish 9180.
+        caddy_0.metrics.per_host: ""
+        caddy_1: http://:9180
+        caddy_1.metrics: /metrics
         # Define a reusable forward_auth snippet to access gateway
         caddy: (access_gateway)
         caddy.route.0_request_header: -X-Auth-Request-User

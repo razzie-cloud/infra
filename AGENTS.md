@@ -53,7 +53,7 @@
   health endpoints are served. Config/source
   stay private, and the container runs as an unprivileged user. Local Compose
   builds the landing submodule with runtime localhost settings. `LANDING_APPS_FILE` supplies the optional JSON app
-  list through a Docker config; `landing-apps.json` includes Files, Notes, Chess, Sudoku, Planner and Logs.
+  list through a Docker config; `landing-apps.json` includes Files, Notes, Chess, Sudoku, Planner, Logs and Metrics.
 - Valkey requires 9.1.0+ with database ACLs and runs standalone. Database 0
   stores broker metadata; applications use the other 15 databases. Both AOF
   data and `/data/users.acl` persist in `valkey_data`; use a broker image that
@@ -179,14 +179,14 @@ database to preserve random games and puzzle attempts.
 Card translations live in each app's `translations` language map in the config,
 with English base names/descriptions as fallback. New cards/languages require no
 bundled card catalog changes. Config language keys are BCP 47 tags. The bilingual
-app-list revision uses `landing_apps_v9` in its declaration and service reference.
+app-list revision uses `landing_apps_v10` in its declaration and service reference.
 
 The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
-(default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, Planner and Logs; use an empty
+(default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, Planner, Logs and Metrics; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
 for an existing Swarm deployment; update both its declaration and service reference
-before deploying another changed file. Landing shows Logs
+before deploying another changed file. Landing shows Logs and Metrics
 only in signed-in administrators’ Administration section;
 Dozzle remains protected by gateway admin authorization.
 `DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes, Chess, Sudoku and Planner. Gateway

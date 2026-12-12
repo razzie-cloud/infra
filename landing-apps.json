@@ -83,6 +83,18 @@
           "description": "Konténernaplók megtekintése."
         }
       }
+    },
+    {
+      "name": "Metrics",
+      "subdomain": "metrics",
+      "description": "View traffic and response times by host.",
+      "icon": "chart",
+      "translations": {
+        "hu": {
+          "name": "Metrikák",
+          "description": "Forgalom és válaszidők megtekintése hosztonként."
+        }
+      }
     }
   ]
 }

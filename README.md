@@ -4,7 +4,8 @@ Deploy the Razzie Cloud platform with Docker Swarm and Caddy-managed HTTPS. The 
 includes access-gateway for passkey sign-in, database-broker for provisioning,
 Files for S3 storage, Notes for Markdown and search, Chess for private matches and
 puzzles, Sudoku for private games and puzzle collections, PostgreSQL, Valkey, NATS JetStream,
-administrator-only Dozzle logs, and a whoami demo. Public RazChess, UUID, GeoIP and
+administrator-only Dozzle logs and Grafana metrics, Prometheus, and a whoami demo.
+Public RazChess, UUID, GeoIP and
 0x40hues definitions live separately in `extra/`. Optional
 [NixOS configuration](nixos/README.md) prepares the host.
 
@@ -15,6 +16,18 @@ The public [landing page](https://github.com/razzie-cloud/landing) is served at 
 links to GitHub, Files, Notes, Chess, Sudoku, Logs, and sign-in. Its page and assets are embedded in a
 standalone Go HTTP service image; build and publish it before the first deployment
 and after page changes.
+
+## Caddy metrics
+
+Open `https://metrics.<DOMAIN>` with a gateway administrator account for the
+provisioned English/Hungarian Caddy dashboards. Prometheus collects per-host
+metrics privately every 30 seconds and retains up to 15 days. Select
+`PROMETHEUS_IMAGE_TAG` and `GRAFANA_IMAGE_TAG` from `.env.example`; parent
+`make latest-tags` fills missing selections while preserving overrides.
+Docker automatically creates both data volumes on deployment; no remote host
+directories or manual volume creation are needed. See
+[metrics operations](docs/operations.md#caddy-usage-metrics) for resource limits,
+storage headroom, placement and configuration updates.
 
 ## First deployment
 
@@ -41,7 +54,7 @@ image tag variables in `.env.example` allow explicit overrides and are left
 unchanged by `make latest-tags`.
 
 By default, the stack uses `razzie.cloud`, `auth.razzie.cloud`, `files.razzie.cloud`,
-`home.razzie.cloud`, `notes.razzie.cloud`, `shared-notes.razzie.cloud`, `shared-files.razzie.cloud`, `logs.razzie.cloud`, `whoami.razzie.cloud`,
+`metrics.razzie.cloud`, `home.razzie.cloud`, `notes.razzie.cloud`, `shared-notes.razzie.cloud`, `shared-files.razzie.cloud`, `logs.razzie.cloud`, `whoami.razzie.cloud`,
 `chess.razzie.cloud`, `shared-chess.razzie.cloud`, `sudoku.razzie.cloud`, `razchess.razzie.cloud`, `uuid.razzie.cloud`, `geoip.razzie.cloud`, and `hues.razzie.cloud`.
 Set `DOMAIN=example.com` in `.env` to use another base hostname (no scheme, port,
 or trailing slash). It defaults to `razzie.cloud` and updates all Caddy host labels,
@@ -52,7 +65,7 @@ allowlist. You can also override it with `make config DOMAIN=example.com` or
 `make deploy DOMAIN=example.com`. Set `DOCKER_CONTEXT` in `.env` for your Swarm.
 
 Before deployment, select a published `NOTES_IMAGE_TAG` and a landing image supporting app configuration.
-The provided `landing-apps.json` lists Files, Notes, Chess, Sudoku, and administrator-only Logs. Notes users add their own S3 connections and
+The provided `landing-apps.json` lists Files, Notes, Chess, Sudoku, and administrator-only Logs and Metrics. Notes users add their own S3 connections and
 optionally encrypted bucket/prefix notebooks in the Storage UI, following Files;
 there are no Notes-specific provider Docker secrets or credential environment
 variables. PostgreSQL stores durable connections and crypt passwords alongside
@@ -123,14 +136,14 @@ before running it; a normal deployment does not migrate database files.
 Card translations live in each app's `translations` language map in the config,
 with English base names/descriptions as fallback. New cards/languages require no
 bundled card catalog changes. Config language keys are BCP 47 tags. The bilingual
-app-list revision uses `landing_apps_v9` in its declaration and service reference.
+app-list revision uses `landing_apps_v10` in its declaration and service reference.
 
 The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
-(default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, and Logs; use an empty
+(default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, Logs and Metrics; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
 for an existing Swarm deployment; update both its declaration and service reference
-before deploying another changed file. Logs appears only
+before deploying another changed file. Logs and Metrics appear only
 in signed-in administrators’ Administration section;
 gateway admin authorization continues to protect access to Dozzle.
 `DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes, Chess and Sudoku. Gateway

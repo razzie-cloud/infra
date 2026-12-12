@@ -526,6 +526,64 @@ before publishing credentials; back it up with the data. Initial admin credentia
 are hashed from `valkey_password` only when the ACL file is first created. Changing
 the secret alone does not rotate an existing volume's admin password.
 
+## Caddy usage metrics
+
+Grafana is available at `https://metrics.<DOMAIN>`; prepare its DNS record before
+rollout. Signed-in administrators can also open Metrics from Home’s Administration
+section. Publish the Landing image with Metrics visibility support and select it
+before rolling out the updated `landing_apps_v10` app-list config. Select
+`PROMETHEUS_IMAGE_TAG` and `GRAFANA_IMAGE_TAG` from `.env.example` in the operator
+environment. Parent `make latest-tags` fills these selections when missing and
+preserves existing overrides. The collectors use upstream images; no gateway
+release is required when `/forward_auth/admin` is already available.
+
+Every Grafana path, including `/_auth/callback`, assets, APIs and live connections,
+uses `/forward_auth/admin`. Anonymous requests follow gateway sign-in; regular
+users receive 403. Caddy strips supplied identity and auth-proxy headers before
+copying the verified UUID/name. Grafana uses header authentication with a Viewer
+role, disables local/anonymous login and bootstrap admin creation, and does not
+issue an independent login token. There is no additional password to initialize.
+Use Gateway to sign out and manage administrator access.
+
+The Prometheus data source and English/Hungarian Caddy dashboards are provisioned
+on first launch. Grafana opens the English dashboard; its English / Magyar links
+switch dashboard language while retaining the host selection and time range.
+The host selector supports one, multiple or all hosts. Panels show request totals,
+HTTP response body traffic, server error percentage, active requests, request
+rate, p95 latency, status codes and response bandwidth. Counts include bots,
+authentication and static assets, rather than distinct visitors. `handler="subroute"`
+selects Caddy's site routes once, avoiding middleware double counting and excluding
+the scraper endpoint and automatic HTTP-to-HTTPS redirects. Range totals are
+Prometheus counter estimates; response bytes are not network billing totals.
+
+Caddy's `caddy_0.metrics.per_host` deployment label creates global metrics options
+separately from `(access_gateway)`. `caddy_1` serves `/metrics` on private port 9180;
+no host port is published. The admin API remains on container loopback. Prometheus
+scrapes `caddy-metrics:9180` every 30 seconds on the private `monitoring` network.
+Only Caddy, Prometheus and Grafana join that network. Prometheus has no public
+route, host port, Docker socket or backend database access.
+
+Prometheus retains up to 15 days of history with a 2 GB TSDB retention threshold.
+This threshold is not a filesystem quota: WAL, head data and delayed compaction
+need extra disk headroom. It has a 512 MiB / 0.5 CPU limit; Grafana has a
+512 MiB / 0.5 CPU limit. These are limits, not expected idle consumption; inspect
+`docker stats` after representative traffic and dashboard queries before reducing
+them. Per-host histograms increase series count as hosts/methods/statuses grow.
+
+`prometheus_data` and `grafana_data` are ordinary stack volumes: Docker creates
+`<stack>_prometheus_data` and `<stack>_grafana_data` on first deployment, with image
+permissions, without remote `mkdir`, bind mounts or `docker volume create`.
+Both services run one task on a manager and use stop-first updates. The volumes
+are node-local, following the database's placement pattern: preserve the same
+manager placement when operating a multi-manager Swarm, and back up/restore the
+volumes before moving tasks. Recreating tasks on that node retains history and
+Grafana preferences; deleting volumes loses them.
+
+Settings, the data source and dashboards ship as versioned Docker configs from
+`monitoring/`. They require no files on the remote host. When changing a deployed
+config's contents, increment its `_v1` name in both declaration and service mount
+before rollout; Docker configs are immutable. Provisioned dashboards are read-only.
+
 ## Dozzle
 
 Dozzle is available at `https://logs.razzie.cloud`; create its DNS record before
@@ -556,14 +614,14 @@ do not publish its port or expose the Docker socket.
 Card translations live in each app's `translations` language map in the config,
 with English base names/descriptions as fallback. New cards/languages require no
 bundled card catalog changes. Config language keys are BCP 47 tags. The bilingual
-app-list revision uses `landing_apps_v9` in its declaration and service reference.
+app-list revision uses `landing_apps_v10` in its declaration and service reference.
 
 The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
-(default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku and Logs; use an empty
+(default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, Logs and Metrics; use an empty
 `apps` array for Sign in alone. See the [landing config reference](https://github.com/razzie-cloud/landing#configuration)
 for fields and icon presets. Editing a Docker config requires a new config name
 for an existing Swarm deployment; update both its declaration and service reference
-before deploying another changed file. Landing shows Logs
+before deploying another changed file. Landing shows Logs and Metrics
 only in signed-in administrators’ Administration section;
 Dozzle remains protected by gateway admin authorization.
 `DOMAIN` also supplies Home as `LANDING_ORIGIN` to Files, Notes, Chess and Sudoku. Gateway

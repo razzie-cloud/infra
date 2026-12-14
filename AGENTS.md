@@ -179,7 +179,7 @@ database to preserve random games and puzzle attempts.
 Card translations live in each app's `translations` language map in the config,
 with English base names/descriptions as fallback. New cards/languages require no
 bundled card catalog changes. Config language keys are BCP 47 tags. The bilingual
-app-list revision uses `landing_apps_v10` in its declaration and service reference.
+app-list revision uses `landing_apps_v11` in its declaration and service reference.
 
 The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
 (default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, Planner, Logs and Metrics; use an empty

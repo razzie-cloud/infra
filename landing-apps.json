@@ -99,12 +99,12 @@
     {
       "name": "Gomoku",
       "subdomain": "gomoku",
-      "description": "Five in a row with friends, Rapfi and puzzles.",
+      "description": "Five in a row with friends, a bot and puzzles.",
       "icon": "gomoku",
       "translations": {
         "hu": {
           "name": "Amőba",
-          "description": "Öt egy sorban barátokkal, Rapfival és feladványokkal."
+          "description": "Öt egy sorban barátokkal, bottal és feladványokkal."
         }
       }
     }

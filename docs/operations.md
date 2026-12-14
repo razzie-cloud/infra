@@ -531,7 +531,7 @@ the secret alone does not rotate an existing volume's admin password.
 Grafana is available at `https://metrics.<DOMAIN>`; prepare its DNS record before
 rollout. Signed-in administrators can also open Metrics from Home’s Administration
 section. Publish the Landing image with Metrics visibility support and select it
-before rolling out the updated `landing_apps_v10` app-list config. Select
+before rolling out the updated `landing_apps_v11` app-list config. Select
 `PROMETHEUS_IMAGE_TAG` and `GRAFANA_IMAGE_TAG` from `.env.example` in the operator
 environment. Parent `make latest-tags` fills these selections when missing and
 preserves existing overrides. The collectors use upstream images; no gateway
@@ -614,7 +614,7 @@ do not publish its port or expose the Docker socket.
 Card translations live in each app's `translations` language map in the config,
 with English base names/descriptions as fallback. New cards/languages require no
 bundled card catalog changes. Config language keys are BCP 47 tags. The bilingual
-app-list revision uses `landing_apps_v10` in its declaration and service reference.
+app-list revision uses `landing_apps_v11` in its declaration and service reference.
 
 The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
 (default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, Logs and Metrics; use an empty

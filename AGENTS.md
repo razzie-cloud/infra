@@ -260,3 +260,10 @@ Dev Tools joins internal/web for private Gateway discovery and bounded HTTPS DNS
 egress. It uses two stateless replicas and DEVTOOLS_IMAGE_TAG, without a broker
 grant or app secrets. Only its DNS API sends user input to the server. Keep
 DEVTOOLS_DNS_DOH_URL operator-only and the private readiness acceptance checks.
+
+Gomoku uses `GOMOKU_IMAGE_TAG`, `gomoku` / `shared-gomoku`, its own scoped
+`postgres/gomoku` grant and two replicas capped at 1.25 CPU / 512 MiB each. Rapfi
+is bundled in the app image with matching weights and corresponding source;
+there is no Gomoku worker/token/callback service. Preserve Chess's public/protected
+routing boundary and include Gomoku in token mounts and replica readiness.
+Its new remote/image and parent gitlink publication remain pending.

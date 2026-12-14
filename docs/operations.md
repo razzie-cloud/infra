@@ -706,3 +706,19 @@ operator-managed HTTPS endpoint compatible with Cloudflare's JSON DoH API.
 Resolver failure affects the DNS tool, not readiness. The app list uses the new
 `landing_apps_v8` config name; update both references when changing it again.
 Source/config validation is not authorization to deploy.
+
+## Gomoku release
+
+Gomoku source integration adds `gomoku` / `shared-gomoku` hostnames, a dedicated
+`postgres/gomoku` scoped broker grant and the appended translated landing card.
+Publish the independent component repository, component commit and GHCR image
+before publishing its parent gitlink. Select a published `GOMOKU_IMAGE_TAG` and
+an updated `LANDING_IMAGE_TAG`; leave existing operator selections untouched.
+Prepare both hostnames' DNS/TLS before separately authorized deployment. See the
+[component release handoff](../../gomoku/docs/release.md).
+
+The app has two replicas, each limited to 1.25 CPU / 512 MiB. Rapfi and its pinned
+weights/source are inside the app image, with one search per replica; there is no
+new worker, bot token, Valkey instance or callback port. The helper supplies the
+existing scoped broker-token/CA pattern and probes both app replicas. Back up the
+full Gomoku PostgreSQL database, including capabilities and puzzle completions.

@@ -95,6 +95,18 @@
           "description": "Forgalom és válaszidők megtekintése hosztonként."
         }
       }
+    },
+    {
+      "name": "Gomoku",
+      "subdomain": "gomoku",
+      "description": "Five in a row with friends, Rapfi and puzzles.",
+      "icon": "gomoku",
+      "translations": {
+        "hu": {
+          "name": "Amőba",
+          "description": "Öt egy sorban barátokkal, Rapfival és feladványokkal."
+        }
+      }
     }
   ]
 }

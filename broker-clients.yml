@@ -26,6 +26,11 @@ clients:
     allow:
       - adapter: postgres
         instance: chess
+  gomoku:
+    generation: 1
+    allow:
+      - adapter: postgres
+        instance: gomoku
   sudoku:
     generation: 1
     allow:

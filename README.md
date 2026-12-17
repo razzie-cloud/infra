@@ -136,7 +136,7 @@ before running it; a normal deployment does not migrate database files.
 Card translations live in each app's `translations` language map in the config,
 with English base names/descriptions as fallback. New cards/languages require no
 bundled card catalog changes. Config language keys are BCP 47 tags. The bilingual
-app-list revision uses `landing_apps_v11` in its declaration and service reference.
+app-list revision uses `landing_apps_v14` in its declaration and service reference.
 
 The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
 (default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, Logs and Metrics; use an empty
@@ -180,3 +180,30 @@ Dev Tools runs at `devtools.<DOMAIN>` with two stateless replicas and
 persistent app volume. Set optional `DEVTOOLS_DNS_DOH_URL` for a compatible HTTPS
 JSON DoH resolver. Publish the component image before selecting its tag. The
 app-list change uses `landing_apps_v8`; no rollout is implied by source changes.
+
+## Collections
+
+Collections runs two replicas at `collections.<DOMAIN>` with signed Gateway identity,
+its scoped `postgres/collections` broker grant and `COLLECTIONS_IMAGE_TAG`. Its entire
+PostgreSQL database is authoritative and needs backup. No S3, cache or queue is
+required. The localized productivity card uses app-list config `landing_apps_v14`.
+
+Collections is registered as an independent parent submodule. Publish its image
+and the compatible Landing image before deployment.
+Gateway's origin allowlist enumerates the known protected apps, including
+Collections. Add custom protected app origins explicitly; the old domain wildcard
+has been removed. Source/config changes do not update a running stack.
+
+## Watchtower
+
+Two Watchtower replicas at `watchtower.<DOMAIN>` use WATCHTOWER_IMAGE_TAG and
+the scoped postgres/watchtower grant. The Utilities card uses landing_apps_v14.
+Publish the service and Landing images before rollout. Back up its full database.
+Only synchronous manual observations are supported. Verify outbound network
+restrictions for public HTTPS requests before deployment. Scheduling requires a
+reviewed private Gateway eligibility contract before background work is enabled.
+
+Manual Watchtower-to-Collections ingestion is optional and disabled by default.
+Enable both settings per app only after compatible images are published; follow
+[the trust, rollout and restore instructions](docs/operations.md#manual-watchtower-ingestion).
+The private HTTP listener has no published port or proxy route.

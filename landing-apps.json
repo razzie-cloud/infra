@@ -76,7 +76,7 @@
       "name": "Logs",
       "subdomain": "logs",
       "description": "View container logs.",
-      "icon": "code",
+      "icon": "logs",
       "translations": {
         "hu": {
           "name": "Naplók",
@@ -105,6 +105,30 @@
         "hu": {
           "name": "Amőba",
           "description": "Öt egy sorban barátokkal, bottal és feladványokkal."
+        }
+      }
+    },
+    {
+      "name": "Collections",
+      "subdomain": "collections",
+      "description": "Define collections, keep records and save filtered tables.",
+      "icon": "collections",
+      "translations": {
+        "hu": {
+          "name": "Gyűjtemények",
+          "description": "Gyűjtemények, rekordok és mentett szűrt táblázatok."
+        }
+      }
+    },
+    {
+      "name": "Watchtower",
+      "subdomain": "watchtower",
+      "description": "Check public JSON feeds and track changes.",
+      "icon": "watchtower",
+      "translations": {
+        "hu": {
+          "name": "Watchtower",
+          "description": "Nyilvános JSON-források ellenőrzése és a változások követése."
         }
       }
     }

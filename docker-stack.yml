@@ -44,7 +44,7 @@ configs:
     file: ./monitoring/dashboards/caddy-en.json
   caddy_dashboard_hu_v1:
     file: ./monitoring/dashboards/caddy-hu.json
-  landing_apps_v11:
+  landing_apps_v14:
     file: ${LANDING_APPS_FILE:-./landing-apps.json}
   nats_config:
     file: ${NATS_IDENTITY_DIR:-./.local/nats}/nats.conf
@@ -58,7 +58,7 @@ services:
       ACCESS_GATEWAY_URL: http://access-gateway:8080
       APPS_CONFIG_FILE: /etc/landing/apps.json
     configs:
-      - source: landing_apps_v11
+      - source: landing_apps_v14
         target: /etc/landing/apps.json
     networks:
       - web
@@ -207,7 +207,7 @@ services:
       RP_NAME: Razzie Cloud
       # Gateway ports are private; accept client IPs from the overlay proxy.
       TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
-      FORWARD_AUTH_ORIGINS: https://*.${DOMAIN:-razzie.cloud}
+      FORWARD_AUTH_ORIGINS: https://home.${DOMAIN:-razzie.cloud},https://whoami.${DOMAIN:-razzie.cloud},https://files.${DOMAIN:-razzie.cloud},https://logs.${DOMAIN:-razzie.cloud},https://notes.${DOMAIN:-razzie.cloud},https://chess.${DOMAIN:-razzie.cloud},https://sudoku.${DOMAIN:-razzie.cloud},https://gomoku.${DOMAIN:-razzie.cloud},https://planner.${DOMAIN:-razzie.cloud},https://devtools.${DOMAIN:-razzie.cloud},https://metrics.${DOMAIN:-razzie.cloud},https://collections.${DOMAIN:-razzie.cloud},https://watchtower.${DOMAIN:-razzie.cloud}
     networks:
       - internal
       - web
@@ -518,6 +518,78 @@ services:
       replicas: 2
       labels:
         caddy: planner.${DOMAIN:-razzie.cloud}
+        caddy.@assets.method: GET HEAD
+        caddy.@assets.path: /static/*
+        caddy.route.0_route: "@assets"
+        caddy.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
+        caddy.route.1_request_header: -X-Auth-Request-User
+        caddy.route.2_request_header: -X-Auth-Request-Name
+        caddy.route.3_request_header: -X-Auth-Request-Token
+        caddy.route.4_forward_auth: access-gateway:8080
+        caddy.route.4_forward_auth.uri: /forward_auth
+        caddy.route.4_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
+        caddy.route.5_reverse_proxy: "{{upstreams 8080}}"
+      restart_policy:
+        condition: on-failure
+
+  collections:
+    image: ghcr.io/razzie-cloud/collections:${COLLECTIONS_IMAGE_TAG:?Set COLLECTIONS_IMAGE_TAG in infra/.env}
+    environment:
+      ACCESS_GATEWAY_URL: http://access-gateway:8080
+      POSTGRES_URI_FROM: http://database-broker:8080/v1/instances/postgres/collections/uri
+      ORIGIN: https://collections.${DOMAIN:-razzie.cloud}
+      INGEST_PORT: ${COLLECTIONS_INGEST_PORT:-}
+      INGEST_CLIENTS: ${COLLECTIONS_INGEST_CLIENTS:-}
+      LANDING_ORIGIN: https://home.${DOMAIN:-razzie.cloud}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/collections", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - internal
+      - web
+    deploy:
+      replicas: 2
+      labels:
+        caddy: collections.${DOMAIN:-razzie.cloud}
+        caddy.@assets.method: GET HEAD
+        caddy.@assets.path: /static/*
+        caddy.route.0_route: "@assets"
+        caddy.route.0_route.import: "public_asset_proxy {{upstreams 8080}}"
+        caddy.route.1_request_header: -X-Auth-Request-User
+        caddy.route.2_request_header: -X-Auth-Request-Name
+        caddy.route.3_request_header: -X-Auth-Request-Token
+        caddy.route.4_forward_auth: access-gateway:8080
+        caddy.route.4_forward_auth.uri: /forward_auth
+        caddy.route.4_forward_auth.copy_headers: X-Auth-Request-User X-Auth-Request-Name X-Auth-Request-Token
+        caddy.route.5_reverse_proxy: "{{upstreams 8080}}"
+      restart_policy:
+        condition: on-failure
+
+  watchtower:
+    image: ghcr.io/razzie-cloud/watchtower:${WATCHTOWER_IMAGE_TAG:?Set WATCHTOWER_IMAGE_TAG in infra/.env}
+    environment:
+      ACCESS_GATEWAY_URL: http://access-gateway:8080
+      POSTGRES_URI_FROM: http://database-broker:8080/v1/instances/postgres/watchtower/uri
+      ORIGIN: https://watchtower.${DOMAIN:-razzie.cloud}
+      COLLECTIONS_ORIGIN: ${WATCHTOWER_COLLECTIONS_ORIGIN:-}
+      COLLECTIONS_INGEST_ORIGIN: ${WATCHTOWER_COLLECTIONS_INGEST_ORIGIN:-}
+      LANDING_ORIGIN: https://home.${DOMAIN:-razzie.cloud}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/watchtower", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - internal
+      - web
+    deploy:
+      replicas: 2
+      labels:
+        caddy: watchtower.${DOMAIN:-razzie.cloud}
         caddy.@assets.method: GET HEAD
         caddy.@assets.path: /static/*
         caddy.route.0_route: "@assets"

@@ -142,7 +142,7 @@ func (d *deployment) render(base object, enforcement string) object {
 			continue
 		}
 		uid := 0
-		if client == "files" || client == "notes" || client == "chess" || client == "sudoku" || client == "gomoku" || client == "planner" {
+		if client == "files" || client == "notes" || client == "chess" || client == "sudoku" || client == "gomoku" || client == "planner" || client == "collections" || client == "watchtower" {
 			uid = 10001
 		}
 		mountSecret(doc, service, "broker_token_"+client, fallback(d.tokens, client, "validation_token_"+client), "broker_token", uid)

@@ -722,3 +722,58 @@ weights/source are inside the app image, with one search per replica; there is n
 new worker, bot token, Valkey instance or callback port. The helper supplies the
 existing scoped broker-token/CA pattern and probes both app replicas. Back up the
 full Gomoku PostgreSQL database, including capabilities and puzzle completions.
+
+## Manual Watchtower ingestion
+
+This opt-in channel connects signed manual Watchtower runs to owner-approved
+Collections targets. Publish both compatible images/migrations before enabling.
+All four integration settings default to empty in `.env.example` and are exported
+through Make. Set both Collections settings, then both Watchtower settings:
+
+```dotenv
+COLLECTIONS_INGEST_PORT=8082
+COLLECTIONS_INGEST_CLIENTS={"watchtower":"https://watchtower.razzie.cloud"}
+WATCHTOWER_COLLECTIONS_ORIGIN=https://collections.razzie.cloud
+WATCHTOWER_COLLECTIONS_INGEST_ORIGIN=http://collections:8082
+```
+
+For a custom DOMAIN, explicitly replace **both public integration origins** with
+`https://watchtower.<DOMAIN>` and `https://collections.<DOMAIN>`; keep the private
+service destination unchanged. JSON must remain one exact object; do not add shell
+quotes to Make's dotenv assignment. A partial pair, duplicate JSON key/origin,
+unsupported client, invalid origin or colliding port fails startup without printing
+values. `{}` with the listener enabled denies all producers. Verify identical
+registries across replicas before opening pairing. The fixed callback remains on
+Watchtower's existing authenticated public hostname.
+
+The separate listener has no host port, Caddy route, public probes, CORS, cookies,
+redirects or forwarded identity. Keep labels and healthchecks targeting 8080.
+Do not add another Gateway origin, shared database, broker grant or startup
+ordering dependency. A wildcard listener is reachable from any attached network;
+Docker membership alone authenticates nothing. Browser owner management and
+revocation remain available on Collections' normal port when ingestion is disabled.
+
+**Accepted transport limitation:** private HTTP exposes codes and durable bearer
+secrets to observers of the hosts, discovery, proxy or network path. A copied secret
+can append until revoked; an active intermediary can alter measurements or replies.
+Deduplication only protects retries. Enable only on a trusted network path. This
+custom flow borrows S256, does not claim OAuth compliance, and can upgrade to verified
+private server TLS without changing consent or mapping semantics. Credentials and
+selected values never belong in access/debug logs, tracing or metrics. Protect both
+full databases/backups as secrets.
+
+Roll out compatible disabled binaries/migrations first. Enable Collections before
+Watchtower; disable Watchtower sending before disabling the listener. Outage leaves
+local revocation pending: revoke through Collections while Watchtower is offline,
+and check the Connections list before explicitly removing a local secret after a
+401. Revocation serializes with append and preserves stored rows. Account disablement
+blocks new signed manual work but does not independently revoke a bearer grant.
+Manual grant revocation is required for immediate receiver-side disablement.
+
+After restore leave ingestion off. Invalidate restored Collections grants and pending
+approvals, discard Watchtower's stale pairing/connection credentials and queued
+payloads, then reconnect before resuming. Never roll back by dropping records or
+schemas. On credential compromise revoke the affected grant and reconnect. Scheduling,
+workers, autonomous retries and independent account eligibility remain a separate
+reviewed release. Run `python3 ../scripts/test-ingestion-config.py` and the offline
+infra helper tests for configuration checks; no validation command should deploy.

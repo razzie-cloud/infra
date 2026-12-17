@@ -179,7 +179,7 @@ database to preserve random games and puzzle attempts.
 Card translations live in each app's `translations` language map in the config,
 with English base names/descriptions as fallback. New cards/languages require no
 bundled card catalog changes. Config language keys are BCP 47 tags. The bilingual
-app-list revision uses `landing_apps_v11` in its declaration and service reference.
+app-list revision uses `landing_apps_v14` in its declaration and service reference.
 
 The landing app list is a Docker config sourced from `LANDING_APPS_FILE`
 (default `./landing-apps.json`). The example lists Files, Notes, Chess, Sudoku, Planner, Logs and Metrics; use an empty
@@ -267,3 +267,16 @@ is bundled in the app image with matching weights and corresponding source;
 there is no Gomoku worker/token/callback service. Preserve Chess's public/protected
 routing boundary and include Gomoku in token mounts and replica readiness.
 Its new remote/image and parent gitlink publication remain pending.
+
+Collections adds two private replicas using `COLLECTIONS_IMAGE_TAG` and the scoped
+`postgres/collections` grant. The helper uses UID 10001 for its token and checks
+replica readiness. Collections is an independent parent submodule; publish a
+compatible image before deployment. Back up its whole
+PostgreSQL database, including immutable schemas, records, views and receipts.
+The Gateway allowlist now enumerates known protected origins; custom protected
+apps need an explicit entry instead of relying on the previous domain wildcard.
+
+Watchtower uses WATCHTOWER_IMAGE_TAG, two signed-in replicas and a dedicated
+postgres/watchtower grant with token UID 10001. Preserve private probes,
+ordinary forward auth and the exact Gateway origin. The synchronous version
+has no Gateway service credential or scheduling worker.

@@ -80,6 +80,24 @@ for the new auth hostname.
 Back up PostgreSQL: files stores
 credentials and crypt passwords there; object data stays in S3.
 
+### Incremental core deployments
+
+`make deploy` and the parent `make deploy-latest` use the same incremental
+rollout. The latter still selects releases first. The first successful run
+establishes a baseline in Swarm. Later runs print the selected service names
+and submit only changed or missing services. Docker decides which tasks need
+replacement. Neither command prunes services or deploys extras.
+
+Even when zero services are selected, the helper checks tagged images through
+the target daemon, acquires the deployment lock, verifies reusable resources
+and checks convergence across the whole core stack. Token mode also checks
+readiness and scoped access using a temporary probe. Use
+`make deploy DEPLOY_FULL=1` to resubmit every core service, for example to
+refresh registry credentials with unchanged image tags. This does not force
+task restarts. Immutable Docker configs still need new names when edited.
+See [deployment lifecycle](broker-authentication.md#deployment-lifecycle)
+for the baseline and retry rules.
+
 ## Static asset caching
 
 Select a published `ghcr.io/razzie-cloud/caddy` image with `CADDY_IMAGE`.

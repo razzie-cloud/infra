@@ -119,7 +119,19 @@ func (f *fixture) execute(success bool, args ...string) string {
 	return string(b)
 }
 func (f *fixture) lengths() []any { return arr(f.state["secret_input_lengths"]) }
-func (f *fixture) final() object  { a := arr(f.state["deploys"]); return obj(a[len(a)-1]) }
+
+func (f *fixture) final() object { a := arr(f.state["deploys"]); return obj(a[len(a)-1]) }
+
+// Core deployments can submit disjoint sets of services in separate stages.
+func (f *fixture) coreServices() object {
+	services := object{}
+	for _, stage := range arr(f.state["deploys"]) {
+		for k, service := range obj(obj(stage)["services"]) {
+			services[k] = service
+		}
+	}
+	return services
+}
 func equal(t *testing.T, a, b any) {
 	t.Helper()
 	if !reflect.DeepEqual(decode(encode(a)), decode(encode(b))) {
@@ -152,7 +164,7 @@ func kindCount(s object, kind string) int {
 func TestRedeployAndPolicyEdits(t *testing.T) {
 	f := newFixture(t)
 	f.execute(true)
-	broker := obj(obj(f.final()["services"])["database-broker"])
+	broker := obj(f.coreServices()["database-broker"])
 	equal(t, obj(broker["healthcheck"])["test"], []any{"CMD", "/database-broker", "healthcheck"})
 	equal(t, obj(broker["environment"])["HEALTH_PORT"], "8081")
 	equal(t, obj(broker["environment"])["TLS_CERT_FILE"], "/run/configs/broker_cert.pem")
@@ -172,7 +184,7 @@ func TestRedeployAndPolicyEdits(t *testing.T) {
 	equal(t, generationCount(f.state), count+1)
 	equal(t, len(f.lengths()), len(lengths)+1)
 	for _, name := range []string{"razchess", "geoip-server", "uuid-server", "0x40hues"} {
-		if obj(f.final()["services"])[name] != nil {
+		if f.coreServices()[name] != nil {
 			t.Fatal("extra app included in core deployment")
 		}
 	}
@@ -193,7 +205,7 @@ func TestChessBotSecretLifecycle(t *testing.T) {
 			}
 			f.execute(true)
 			for _, service := range []string{"chess", "chess-bot"} {
-				s := obj(obj(f.final()["services"])[service])
+				s := obj(f.coreServices()[service])
 				equal(t, obj(s["environment"])["BOT_TOKEN_FILE"], "/run/secrets/chess_bot_token")
 				if obj(s["environment"])["BOT_TOKEN"] != nil {
 					t.Fatal("inline bot credential")
@@ -320,7 +332,7 @@ func TestComposeNormalization(t *testing.T) {
 		"reservations": object{"cpus": 0.5},
 	}
 	f.execute(true)
-	final := obj(f.final()["services"])
+	final := f.coreServices()
 	for _, k := range []string{"entrypoint", "command", "depends_on"} {
 		if _, ok := obj(final["database-broker"])[k]; ok {
 			t.Fatal("field retained:", k)
@@ -342,7 +354,7 @@ func TestShellEscapesOnce(t *testing.T) {
 	v["healthcheck"] = object{"test": []any{"CMD-SHELL", "AUTH=$$(cat /secret) check"}}
 	v["environment"] = object{"LITERAL": "value-$${NOT_SET}"}
 	f.execute(true)
-	got := obj(obj(f.final()["services"])["valkey"])
+	got := obj(f.coreServices()["valkey"])
 	equal(t, got["command"], []any{"sh", "-ec", `hash=$(cat /secret); echo "$hash" "$$"`})
 	equal(t, got["environment"], object{"LITERAL": "value-${NOT_SET}"})
 	equal(t, got["healthcheck"], object{"test": []any{"CMD-SHELL", "AUTH=$(cat /secret) check"}})
@@ -365,6 +377,22 @@ func TestSwarmDefaultsAndStaleTasks(t *testing.T) {
 			t.Fatalf("missing convergence diagnostics: %s", output)
 		}
 	})
+}
+
+func TestTaskSpecOmittedRestartPolicy(t *testing.T) {
+	// UserKV has no deploy.restart_policy. Swarm reports these defaults on
+	// the service but omits the entire restart policy on its running tasks.
+	task := object{"ContainerSpec": object{"Image": "test/userkv:v1"}}
+	service := clone(task)
+	policy := object{"Condition": "any", "Delay": 5000000000, "MaxAttempts": 0}
+	service["RestartPolicy"] = policy
+	equal(t, taskSpec(service), taskSpec(task))
+	for field, value := range (object{"Condition": "on-failure", "Delay": 0, "MaxAttempts": 2, "Window": 1000000000}) {
+		service["RestartPolicy"] = extend(policy, object{field: value})
+		if reflect.DeepEqual(taskSpec(service), taskSpec(task)) {
+			t.Fatalf("ignored explicit restart setting %s", field)
+		}
+	}
 }
 
 func TestTaskSpecPreservesDeploymentSettings(t *testing.T) {
@@ -419,6 +447,10 @@ func TestImagePulls(t *testing.T) {
 	f := newFixture(t)
 	f.execute(true)
 	pulled := map[string]bool{}
+	for _, v := range obj(f.state["pulls"]) {
+		equal(t, obj(v)["pull_policy"], "always")
+		pulled[str(obj(v)["image"])] = true
+	}
 	for _, v := range arr(f.state["commands"]) {
 		a := arr(v)
 		if len(a) > 2 && a[0] == "image" && a[1] == "pull" {
@@ -428,7 +460,7 @@ func TestImagePulls(t *testing.T) {
 			t.Fatal("local manifest check")
 		}
 	}
-	for _, s := range obj(f.final()["services"]) {
+	for _, s := range f.coreServices() {
 		if !pulled[str(obj(s)["image"])] {
 			t.Fatal("image not pulled")
 		}
@@ -457,7 +489,7 @@ func TestBoardGameBrokerMountsAndReplicaReadiness(t *testing.T) {
 			f := newFixture(t)
 			at(obj(obj(obj(f.state["base"])["services"])[app]), "deploy")["replicas"] = 2
 			f.execute(true)
-			s := obj(obj(f.final()["services"])[app])
+			s := obj(f.coreServices()[app])
 			e := obj(s["environment"])
 			equal(t, e["POSTGRES_URI_FROM"], "https://database-broker:8443/v1/instances/postgres/"+app+"/uri?client="+app)
 			equal(t, e["BROKER_TOKEN_FILE"], "/run/secrets/broker_token")
@@ -487,7 +519,7 @@ func TestBoardGameBrokerMountsAndReplicaReadiness(t *testing.T) {
 func TestFilesNATSDiscovery(t *testing.T) {
 	f := newFixture(t)
 	f.execute(true)
-	e := obj(obj(obj(f.final()["services"])["files"])["environment"])
+	e := obj(obj(f.coreServices()["files"])["environment"])
 	equal(t, e["NATS_INSTANCE_FROM"], "https://database-broker:8443/v1/instances/nats/files?client=files")
 	equal(t, e["BROKER_TOKEN_FILE"], "/run/secrets/broker_token")
 	equal(t, e["BROKER_CA_FILE"], "/run/configs/broker_ca.pem")
@@ -537,14 +569,14 @@ func TestRotationRevocation(t *testing.T) {
 	c["generation"] = 2
 	c["accepted_generations"] = []any{1, 2}
 	f.execute(true)
-	e := obj(obj(obj(f.final()["services"])["database-broker"])["environment"])
+	e := obj(obj(f.coreServices()["database-broker"])["environment"])
 	if !strings.Contains(str(e["AUTH_KEY_FILES"]), "k2=") || !strings.Contains(str(e["AUTH_KEY_FILES"]), "k1=") {
 		t.Fatal("overlap missing")
 	}
 	equal(t, kindCount(f.state, "master"), 2)
 	c["enabled"] = false
 	f.execute(true)
-	equal(t, obj(obj(obj(f.final()["services"])["files"])["deploy"])["replicas"], 0)
+	equal(t, obj(obj(f.coreServices()["files"])["deploy"])["replicas"], 0)
 }
 func legacyService() object {
 	return object{"ID": "old", "Spec": object{"Labels": object{}, "TaskTemplate": object{"ContainerSpec": object{"Image": "old-broker", "Env": []any{}}}}}
@@ -621,7 +653,9 @@ func TestModeRecheckedUnderLock(t *testing.T) {
 			}
 			equal(t, len(arr(f.state["deploys"])), want)
 			for _, v := range arr(f.state["deploys"]) {
-				equal(t, obj(obj(obj(obj(v)["services"])["database-broker"])["environment"])["AUTH_MODE"], "token")
+				if broker := obj(obj(v)["services"])["database-broker"]; broker != nil {
+					equal(t, obj(obj(broker)["environment"])["AUTH_MODE"], "token")
+				}
 			}
 		})
 	}
@@ -638,11 +672,11 @@ func TestNoneMode(t *testing.T) {
 	if strings.Contains(string(encode(f.final())), "--token-file") {
 		t.Fatal("none mode token mount")
 	}
-	chess := obj(obj(f.final()["services"])["chess"])
+	chess := obj(f.coreServices()["chess"])
 	if len(arr(chess["secrets"])) != 0 || len(arr(chess["configs"])) != 0 || obj(chess["environment"])["BROKER_TOKEN_FILE"] != nil {
 		t.Fatal("none mode must not attach Chess token or CA resources")
 	}
-	files := obj(obj(f.final()["services"])["files"])
+	files := obj(f.coreServices()["files"])
 	equal(t, obj(files["environment"])["NATS_INSTANCE_FROM"], "http://database-broker:8080/v1/instances/nats/files")
 }
 func TestDirectDefaults(t *testing.T) {
@@ -723,7 +757,7 @@ func TestDevToolsNeedsOnlyReadiness(t *testing.T) {
 	f := newFixture(t)
 	at(obj(obj(obj(f.state["base"])["services"])["devtools"]), "deploy")["replicas"] = 2
 	f.execute(true)
-	s := obj(obj(f.final()["services"])["devtools"])
+	s := obj(f.coreServices()["devtools"])
 	e := obj(s["environment"])
 	if e["POSTGRES_URI_FROM"] != nil || e["BROKER_TOKEN_FILE"] != nil || len(arr(s["secrets"])) != 0 {
 		t.Fatal("Dev Tools acquired unnecessary broker credentials")

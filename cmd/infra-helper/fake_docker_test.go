@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"fmt"
 	"io"
 	"os"
@@ -82,7 +83,30 @@ func fakeDocker() int {
 			return code
 		}
 	}
+	imageDigest := func(image string) string {
+		if _, pin, ok := strings.Cut(image, "@"); ok {
+			return pin
+		}
+		return "sha256:" + digest([]byte(image+str(obj(s["revisions"])[image])))
+	}
 	switch {
+	case a[0] == "compose" && has("pull"):
+		if s["missing_image"] == true || option("-f") != "-" || option("--parallel") != "4" {
+			return output(nil, 1)
+		}
+		s["pulls"] = obj(decode(input()))["services"]
+		return output(nil, 0)
+	case pair("image", "inspect"):
+		var images []any
+		for _, name := range a[2:] {
+			repo := strings.Split(name, ":")[0]
+			refs := []any{repo + "@" + imageDigest(name)}
+			if s["multiple_digests"] == name {
+				refs = append(refs, repo+"@sha256:"+digest([]byte(name+str(s["other_revision"]))))
+			}
+			images = append(images, object{"RepoDigests": refs})
+		}
+		return output(images, 0)
 	case a[0] == "compose":
 		if strings.HasPrefix(option("-f"), "extra/") {
 			s["extra_files"] = asAny(opts("-f"))
@@ -110,6 +134,9 @@ func fakeDocker() int {
 	case pair("image", "pull"), pair("manifest", "inspect"):
 		if s["missing_image"] == true {
 			return output(nil, 1)
+		}
+		if s["multiple_digests"] == a[2] && s["no_pull_digest"] != true {
+			return output("Digest: "+imageDigest(a[2])+"\nStatus: Image is up to date\n", 0)
 		}
 		return output(nil, 0)
 	case a[0] == "run":
@@ -169,6 +196,9 @@ func fakeDocker() int {
 			}
 			s["sequence"] = sequence
 			o := object{"ID": kind + "-" + strconv.Itoa(sequence), "Spec": object{"Name": name, "Labels": resourceLabels()}}
+			if kind == "config" && labels(o)[label+"kind"] == "core-baseline" {
+				obj(o["Spec"])["Data"] = base64.StdEncoding.EncodeToString(data)
+			}
 			bucket[name] = o
 			if kind == "config" && strings.HasSuffix(name, "-broker-deployment-lock") && s["promote_on_lock"] == true {
 				service := obj(obj(s["service"])["custom-stack_database-broker"])
@@ -180,7 +210,11 @@ func fakeDocker() int {
 			}
 			return output(o["ID"], 0)
 		case "rm":
-			delete(bucket, a[2])
+			for name, v := range bucket {
+				if name == a[2] || obj(v)["ID"] == a[2] {
+					delete(bucket, name)
+				}
+			}
 			return output(nil, 0)
 		}
 	case pair("service", "create"):
@@ -191,10 +225,15 @@ func fakeDocker() int {
 		at(s, "service")[name] = object{"ID": name, "helper": true, "probe": has("probe"), "Spec": object{"Name": name, "Labels": resourceLabels(), "TaskTemplate": object{"ContainerSpec": object{"Image": "helper"}}}}
 		return output(name, 0)
 	case pair("service", "inspect"):
-		if o := obj(s["service"])[a[2]]; o != nil {
-			return output([]any{o}, 0)
+		var services []any
+		for _, name := range a[2:] {
+			o := obj(s["service"])[name]
+			if o == nil {
+				return output(nil, 1)
+			}
+			services = append(services, o)
 		}
-		return output(nil, 1)
+		return output(services, 0)
 	case pair("service", "ls"):
 		if f := option("--filter"); f != "" {
 			_, name, _ := strings.Cut(f, "=")
@@ -205,56 +244,71 @@ func fakeDocker() int {
 		delete(obj(s["service"]), a[2])
 		return output(nil, 0)
 	case pair("service", "ps"):
-		name := a[len(a)-1]
-		o := obj(obj(s["service"])[name])
-		if len(o) == 0 {
-			return output(nil, 0)
-		}
-		count := 1
-		if v := obj(obj(obj(o["Spec"])["Mode"])["Replicated"])["Replicas"]; v != nil {
-			count = intValue(v)
-		}
 		var ids []string
-		for i := 0; i < count; i++ {
-			ids = append(ids, "task:"+name+":"+strconv.Itoa(i))
+		for _, name := range a {
+			o := obj(obj(s["service"])[name])
+			if len(o) == 0 {
+				continue
+			}
+			count := 1
+			if v := obj(obj(obj(o["Spec"])["Mode"])["Replicated"])["Replicas"]; v != nil {
+				count = intValue(v)
+			}
+			for i := 0; i < count; i++ {
+				ids = append(ids, "task:"+name+":"+strconv.Itoa(i))
+			}
 		}
 		return output(strings.Join(ids, "\n"), 0)
 	case a[0] == "inspect":
-		parts := strings.Split(a[1], ":")
-		name := parts[1]
-		number := intValue(parts[2])
-		o := obj(obj(s["service"])[name])
-		state := "running"
-		if o["probe"] == true {
-			state = "complete"
-		}
-		if s["pending_helper"] == true && o["helper"] == true {
-			state = "pending"
-		}
-		spec := clone(obj(obj(o["Spec"])["TaskTemplate"]))
-		if s["stale_platform_metadata"] == true && o["helper"] != true {
-			at(spec, "Placement")["Platforms"] = []any{
-				object{"Architecture": "amd64", "OS": "linux"},
-				object{"Architecture": "unknown", "OS": "unknown"},
+		var tasks []any
+		for _, id := range a[1:] {
+			if id == "--type=task" {
+				continue
 			}
+			parts := strings.Split(id, ":")
+			name := parts[1]
+			number := intValue(parts[2])
+			o := obj(obj(s["service"])[name])
+			state := "running"
+			if o["probe"] == true {
+				state = "complete"
+				if s["fail_probe"] == true {
+					state = "failed"
+				}
+			}
+			if s["pending_helper"] == true && o["helper"] == true {
+				state = "pending"
+			}
+			spec := clone(obj(obj(o["Spec"])["TaskTemplate"]))
+			if s["stale_platform_metadata"] == true && o["helper"] != true {
+				at(spec, "Placement")["Platforms"] = []any{
+					object{"Architecture": "amd64", "OS": "linux"},
+					object{"Architecture": "unknown", "OS": "unknown"},
+				}
+			}
+			if s["swarm_default_fields"] == true && o["helper"] != true {
+				delete(spec, "Runtime")
+				delete(obj(spec["RestartPolicy"]), "Delay")
+				delete(obj(spec["ContainerSpec"]), "StopGracePeriod")
+				delete(obj(spec["ContainerSpec"]), "DNSConfig")
+			}
+			if s["stale_task"] == true && o["helper"] != true {
+				c := obj(spec["ContainerSpec"])
+				c["Env"] = append(arr(c["Env"]), "STALE_SETTING=true")
+			}
+			stack := str(s["stack"])
+			if stack == "" {
+				stack = "razzie-cloud"
+			}
+			tasks = append(tasks, object{"ServiceID": o["ID"], "NodeID": "manager-target", "Spec": spec, "Status": object{"State": state, "ContainerStatus": object{"ContainerID": "container:" + id, "ExitCode": 0}}, "NetworksAttachments": []any{object{"Network": object{"Spec": object{"Name": stack + "_internal"}}, "Addresses": []any{"10.0.0." + strconv.Itoa(10+number) + "/24"}}}})
 		}
-		if s["swarm_default_fields"] == true && o["helper"] != true {
-			delete(spec, "Runtime")
-			delete(obj(spec["RestartPolicy"]), "Delay")
-			delete(obj(spec["ContainerSpec"]), "StopGracePeriod")
-			delete(obj(spec["ContainerSpec"]), "DNSConfig")
-		}
-		if s["stale_task"] == true && o["helper"] != true {
-			c := obj(spec["ContainerSpec"])
-			c["Env"] = append(arr(c["Env"]), "STALE_SETTING=true")
-		}
-		stack := str(s["stack"])
-		if stack == "" {
-			stack = "razzie-cloud"
-		}
-		return output([]any{object{"NodeID": "manager-target", "Spec": spec, "Status": object{"State": state, "ContainerStatus": object{"ContainerID": "container:" + name, "ExitCode": 0}}, "NetworksAttachments": []any{object{"Network": object{"Spec": object{"Name": stack + "_internal"}}, "Addresses": []any{"10.0.0." + strconv.Itoa(10+number) + "/24"}}}}}, 0)
+		return output(tasks, 0)
 	case pair("container", "inspect"):
-		return output([]any{object{"State": object{"Health": object{"Status": "healthy"}}}}, 0)
+		var containers []any
+		for _, id := range a[2:] {
+			containers = append(containers, object{"Id": id, "State": object{"Health": object{"Status": "healthy"}}})
+		}
+		return output(containers, 0)
 	case a[0] == "ps":
 		return output(nil, 0)
 	case a[0] == "exec":
@@ -317,7 +371,7 @@ func fakeDocker() int {
 			if args == nil {
 				args = []any{}
 			}
-			spec := object{"Name": stack + "_" + name, "Labels": obj(service["deploy"])["labels"], "Mode": object{"Replicated": object{"Replicas": replicas}}, "TaskTemplate": object{"ContainerSpec": object{"Image": service["image"], "Env": env, "Args": args, "Secrets": service["secrets"]}}}
+			spec := object{"Name": stack + "_" + name, "Labels": obj(service["deploy"])["labels"], "Mode": object{"Replicated": object{"Replicas": replicas}}, "TaskTemplate": object{"ContainerSpec": object{"Image": strings.Split(str(service["image"]), "@")[0] + "@" + imageDigest(str(service["image"])), "Env": env, "Args": args, "Secrets": service["secrets"]}}}
 			if s["swarm_default_fields"] == true {
 				t := obj(spec["TaskTemplate"])
 				t["Runtime"] = "container"

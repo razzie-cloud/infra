@@ -68,11 +68,14 @@ Every Docker command targets DOCKER_CONTEXT; no global context changes occur.
 `make config` validates interpolation, final references and the Swarm stack schema offline with
 placeholder auth resource names. Deployment additionally validates policy with
 /broker-token from the selected image, verifies the target is an active manager,
-checks PKI certificate validity/hostname/chain with the same image and pulls all
-selected images through that daemon, then validates the final stack before rollout.
-This checks the server's platform and registry access and prepares its image cache;
-it does not depend on local CLI support for OCI manifest indexes. Deployed mode is
-rechecked under the lock so overlapping preflights cannot trigger a stale downgrade.
+checks PKI certificate validity/hostname/chain with the same image and validates
+the final stack before rollout. Compose pulls through the target daemon with
+up to four concurrent pulls and a five-minute deadline for the batch. Tagged
+images are checked on each run because a tag can move. Digest-pinned images
+can reuse the daemon cache. If the daemon lists multiple digests for a tag,
+the helper checks the digest reported by a direct pull of that tag. If the
+digest remains ambiguous, Swarm resolves the image during rollout. The helper
+rechecks the deployed mode under the lock to prevent a stale downgrade.
 
 An atomically created stack-scoped Swarm config serializes deployment across
 operator hosts. A concurrent deploy fails safely. A hard-killed deployment can
@@ -84,8 +87,26 @@ rollout waits are bounded by DEPLOY_TIMEOUT (5–900 seconds, default 300).
 Convergence prints pending service names and ready-task counts when they change,
 and includes the last pending services in a timeout error. It ignores differences
 in registry-derived Placement.Platforms metadata: Swarm can retain a running task
-when only this scheduling metadata changes. Image digests, container settings,
+when only this scheduling metadata changes. A task with no restart policy matches
+the default service policy (any exit, five-second delay, unlimited attempts).
+Explicit restart changes still count. Image digests, container settings,
 secret/config references and explicit placement constraints still need to match.
+
+The helper compares each rendered service and its referenced configs, secrets,
+volumes and networks with the last successful deployment. It also checks the
+live service ID and Swarm Spec for changes made outside the helper. It submits
+selected services through `docker stack deploy --with-registry-auth` without
+pruning. Swarm manages rolling updates. A change to the broker or a missing
+backend triggers a readiness check before consumer rollout. A tokenless
+migration always follows the full cutover sequence below.
+
+The stack and deployment identity scope a dedicated Swarm config with the
+`core-baseline` kind. Its payload contains service names and hashes only.
+After convergence and acceptance, the helper replaces this config by ID
+under the lock if the hashes changed. Failed verification leaves the previous
+baseline intact. If the baseline is absent, including after an interruption
+during replacement, the next run submits the full core stack. Conflicting
+ownership stops deployment. No application mounts this config.
 
 A fresh key is generated from 32 random bytes, passed directly to secret creation
 stdin, and never written locally, logged or exported. The versioned master secret

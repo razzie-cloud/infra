@@ -73,7 +73,11 @@ func taskSpec(spec object) object {
 	if s["Runtime"] == nil {
 		s["Runtime"] = "container"
 	}
-	if s["RestartPolicy"] != nil {
+	// With no explicit policy Swarm fills in the service defaults but can
+	// omit the entire policy on the task. Preserve every explicit override.
+	if s["RestartPolicy"] == nil {
+		s["RestartPolicy"] = object{"Condition": "any", "Delay": 5000000000, "MaxAttempts": 0}
+	} else {
 		r := obj(s["RestartPolicy"])
 		if r["Delay"] == nil {
 			r["Delay"] = 5000000000
@@ -122,7 +126,7 @@ func (d *deployment) previousBroker() (object, bool) {
 	}
 	return o, str(labels(o)[label+"enforced"]) == "token" || mode == "token" || (mode != "none" && hasConfig)
 }
-func (d *deployment) preflight(base object) {
+func (d *deployment) preflight(base object) map[string]string {
 	info := obj(decode(d.docker.call("info", "--format", "{{json .Swarm}}")))
 	if info["ControlAvailable"] != true || str(info["LocalNodeState"]) != "active" || str(info["NodeID"]) == "" {
 		fail("Selected Docker context must reach an active Swarm manager")
@@ -132,7 +136,7 @@ func (d *deployment) preflight(base object) {
 	if d.mode == "none" && enforced {
 		fail("Refusing to downgrade an enforcing installation to none")
 	}
-	pulled := map[string]bool{}
+	images := d.pullImages(obj(base["services"]))
 	if d.mode == "token" {
 		if !regexp.MustCompile(`^https://[A-Za-z0-9.-]+(?::[0-9]+)?$`).MatchString(d.origin()) {
 			fail("Production token discovery requires an exact HTTPS broker origin")
@@ -143,8 +147,6 @@ func (d *deployment) preflight(base object) {
 		}
 		d.publicPolicy = readPublic(d.setting("BROKER_CLIENTS_FILE", "./broker-clients.yml"))
 		image := str(obj(obj(base["services"])["database-broker"])["image"])
-		d.docker.run(nil, false, 300*time.Second, "image", "pull", image)
-		pulled[image] = true
 		a := []string{"run", "--rm", "-i", "--network", "none", "--read-only", "--log-driver", "none", "--entrypoint", "/broker-token", image}
 		d.policy = obj(decode(d.docker.input(d.publicPolicy, append(a, "validate", "--policy", "-", "--deployment-id", d.identity)...)))
 		d.ca = readPublic(d.setting("BROKER_CA_FILE", "./pki/broker-ca.pem"))
@@ -157,15 +159,7 @@ func (d *deployment) preflight(base object) {
 	}
 	doc := d.render(base, "")
 	d.validateStack(doc)
-	images := object{}
-	for _, s := range obj(doc["services"]) {
-		images[str(obj(s)["image"])] = true
-	}
-	for _, image := range keys(images) {
-		if !pulled[image] {
-			d.docker.run(nil, false, 300*time.Second, "image", "pull", image)
-		}
-	}
+	return images
 }
 func (d *deployment) execute(check bool) {
 	base := d.base()
@@ -174,7 +168,7 @@ func (d *deployment) execute(check bool) {
 		return
 	}
 	d.announce("preflight")
-	d.preflight(base)
+	images := d.preflight(base)
 	defer d.cleanup()
 	d.acquire()
 	previous, enforced := d.previousBroker()
@@ -193,7 +187,7 @@ func (d *deployment) execute(check bool) {
 		}
 	}
 	if d.mode == "none" {
-		d.rollout(d.render(base, ""), "explicit legacy mode", nil)
+		d.deployCore(d.render(base, ""), nil, images)
 		return
 	}
 	for _, k := range arr(d.policy["accepted_key_ids"]) {
@@ -205,55 +199,87 @@ func (d *deployment) execute(check bool) {
 	d.configs["cert"] = d.config("cert", d.cert)
 	d.prepareTokens(str(obj(obj(base["services"])["database-broker"])["image"]), d.manager)
 	final := d.render(base, "")
-	brokerServices := []string{"database-broker"}
-	// Start any missing backends before the broker-only stage checks readiness.
-	for _, name := range []string{"postgres", "valkey", "nats"} {
-		if obj(base["services"])[name] != nil && d.docker.inspect("service", d.stack+"_"+name) == nil {
-			brokerServices = append(brokerServices, name)
-		}
-	}
+	var interim object
 	if previous != nil && !enforced {
 		fmt.Println("Migrating existing tokenless deployment; exposure remains until enforcement cutover.")
-		interim := d.render(base, "none")
+		interim = d.render(base, "none")
 		b := obj(obj(interim["services"])["database-broker"])
 		at(b, "environment")["LEGACY_HTTP_PORT"] = "8080"
 		delete(at(at(b, "deploy"), "labels"), label+"enforced")
-		d.rollout(interim, "legacy broker TLS preparation", brokerServices)
-		d.rollout(interim, "authenticated consumer migration", nil)
-		d.rollout(final, "enable broker enforcement", nil)
-	} else {
-		d.rollout(final, "broker policy and key rollout", brokerServices)
-		d.rollout(final, "consumer rollout", nil)
 	}
-	d.announce("enforcement active; verify scoped access")
-	d.acceptance(final, false)
+	d.deployCore(final, interim, images)
 }
-func (d *deployment) rollout(doc object, stage string, only []string) {
-	d.announce(stage)
-	d.validateStack(doc)
-	if only != nil {
-		doc = clone(doc)
-		s := object{}
-		for _, name := range only {
-			s[name] = obj(doc["services"])[name]
+
+// Use the same task observations for convergence and per-replica probes.
+type swarmSnapshot struct {
+	services object
+	tasks    map[string][]object
+	health   map[string]string
+}
+
+func (d *deployment) services(wanted object) object {
+	var names []string
+	for _, name := range strings.Fields(string(d.docker.call("service", "ls", "--format", "{{.Name}}"))) {
+		if key, ok := strings.CutPrefix(name, d.stack+"_"); ok && wanted[key] != nil {
+			names = append(names, name)
 		}
-		doc["services"] = s
 	}
-	stackFile(doc, func(p string) { d.docker.call("stack", "deploy", "--with-registry-auth", "-c", p, d.stack) })
-	d.converge(obj(doc["services"]))
-	if d.mode == "token" {
-		d.acceptance(doc, true)
+	live := object{}
+	if len(names) > 0 {
+		for _, v := range arr(decode(d.docker.call(append([]string{"service", "inspect"}, names...)...))) {
+			name := str(obj(obj(v)["Spec"])["Name"])
+			live[strings.TrimPrefix(name, d.stack+"_")] = v
+		}
 	}
+	return live
 }
-func (d *deployment) converge(services object) {
+
+func (d *deployment) snapshot(wanted object) swarmSnapshot {
+	s := swarmSnapshot{d.services(wanted), map[string][]object{}, map[string]string{}}
+	if len(s.services) == 0 {
+		return s
+	}
+	byID := map[string]string{}
+	args := []string{"service", "ps", "--filter", "desired-state=running", "--no-trunc", "--format", "{{.ID}}"}
+	for _, key := range keys(s.services) {
+		id := str(obj(s.services[key])["ID"])
+		byID[id] = key
+		args = append(args, id)
+	}
+	ids := strings.Fields(string(d.docker.call(args...)))
+	if len(ids) == 0 {
+		return s
+	}
+	var containers []string
+	for _, v := range arr(decode(d.docker.call(append([]string{"inspect", "--type=task"}, ids...)...))) {
+		t := obj(v)
+		key := byID[str(t["ServiceID"])]
+		s.tasks[key] = append(s.tasks[key], t)
+		status := obj(t["Status"])
+		cid := str(obj(status["ContainerStatus"])["ContainerID"])
+		if str(t["NodeID"]) == d.manager && status["State"] == "running" && cid != "" {
+			containers = append(containers, cid)
+		}
+	}
+	if len(containers) > 0 {
+		for _, v := range arr(decode(d.docker.call(append([]string{"container", "inspect"}, containers...)...))) {
+			c := obj(v)
+			s.health[str(c["Id"])] = str(obj(obj(c["State"])["Health"])["Status"])
+		}
+	}
+	return s
+}
+
+func (d *deployment) converge(services object) swarmSnapshot {
 	end := time.Now().Add(d.timeout)
 	lastWaiting := ""
 	for time.Now().Before(end) {
+		snapshot := d.snapshot(services)
 		var pending []string
 		for _, name := range keys(services) {
 			desired := obj(services[name])
-			actual := d.docker.inspect("service", d.stack+"_"+name)
-			if actual == nil {
+			actual := obj(snapshot.services[name])
+			if len(actual) == 0 {
 				pending = append(pending, name+" (service unavailable)")
 				continue
 			}
@@ -292,31 +318,26 @@ func (d *deployment) converge(services object) {
 			}
 			running := 0
 			target := taskSpec(template)
-			for _, id := range taskIDs(d, d.stack+"_"+name, true) {
-				t := d.task(id)
+			for _, t := range snapshot.tasks[name] {
 				status := obj(t["Status"])
 				if str(status["State"]) != "running" || !reflect.DeepEqual(taskSpec(obj(t["Spec"])), target) {
 					continue
 				}
 				cid := str(obj(status["ContainerStatus"])["ContainerID"])
 				if str(t["NodeID"]) == d.manager && cid != "" {
-					a := arr(decode(d.docker.call("container", "inspect", cid)))
-					if len(a) == 0 {
-						fail("Invalid container response")
-					}
-					health := str(obj(obj(obj(a[0])["State"])["Health"])["Status"])
-					if health != "" && health != "healthy" {
+					health, found := snapshot.health[cid]
+					if !found || health != "" && health != "healthy" {
 						continue
 					}
 				}
 				running++
 			}
-			if running != count || update == "updating" {
+			if running != count || len(snapshot.tasks[name]) != count || update == "updating" {
 				pending = append(pending, fmt.Sprintf("%s (%d/%d ready)", name, running, count))
 			}
 		}
 		if len(pending) == 0 {
-			return
+			return snapshot
 		}
 		waiting := strings.Join(pending, ", ")
 		if waiting != lastWaiting {
@@ -326,15 +347,12 @@ func (d *deployment) converge(services object) {
 		d.pause(2 * time.Second)
 	}
 	fail("Readiness/convergence deadline exceeded; waiting for: " + lastWaiting)
+	return swarmSnapshot{}
 }
-func (d *deployment) addresses(service, port string, requireRunning bool) []string {
+func (d *deployment) addresses(tasks []object, port string) []string {
 	var addresses []string
-	ids := taskIDs(d, d.stack+"_"+service, true)
-	for _, id := range ids {
-		t := d.task(id)
-		if requireRunning && str(obj(t["Status"])["State"]) != "running" {
-			fail("Broker task is not running at acceptance")
-		}
+	for _, t := range tasks {
+		before := len(addresses)
 		for _, a := range arr(t["NetworksAttachments"]) {
 			attachment := obj(a)
 			if str(obj(obj(attachment["Network"])["Spec"])["Name"]) == d.stack+"_internal" {
@@ -344,9 +362,12 @@ func (d *deployment) addresses(service, port string, requireRunning bool) []stri
 				}
 			}
 		}
+		if len(addresses) == before {
+			fail("Cannot resolve every replica for acceptance")
+		}
 	}
-	if requireRunning && (len(addresses) == 0 || len(addresses) < len(ids)) {
-		fail("Cannot resolve every broker replica for acceptance")
+	if len(addresses) == 0 {
+		fail("Missing replica for acceptance")
 	}
 	return addresses
 }
@@ -357,8 +378,8 @@ func unique(a []string) string {
 	}
 	return strings.Join(keys(m), ",")
 }
-func (d *deployment) acceptance(final object, readinessOnly bool) {
-	addresses := d.addresses("database-broker", brokerPort(d.origin()), true)
+func (d *deployment) acceptance(final object, readinessOnly bool, snapshot swarmSnapshot) {
+	addresses := d.addresses(snapshot.tasks["database-broker"], brokerPort(d.origin()))
 	probe := []string{"probe", "--origin", d.origin(), "--ca-file", "/ca.pem", "--addresses", unique(addresses), "--max-wait", d.timeout.String()}
 	var mounts []string
 	if !readinessOnly {
@@ -382,7 +403,7 @@ func (d *deployment) acceptance(final object, readinessOnly bool) {
 		if len(s) == 0 || str(obj(s["deploy"])["replicas"]) == "0" {
 			continue
 		}
-		ready = append(ready, d.addresses(name, "8080", false)...)
+		ready = append(ready, d.addresses(snapshot.tasks[name], "8080")...)
 	}
 	if len(ready) > 0 {
 		probe = append(probe, "--ready-addresses", unique(ready))

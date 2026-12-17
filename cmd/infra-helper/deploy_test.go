@@ -47,11 +47,11 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.policy = object{"version": 1, "deployment_id": "test-deploy", "key_id": "k1", "accepted_key_ids": []any{"k1"}, "clients": clients}
 	services := object{}
-	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "chess", "chess-bot", "sudoku", "gomoku", "planner", "collections", "watchtower", "devtools", "postgres", "valkey"} {
+	for _, name := range []string{"database-broker", "access-gateway", "files", "notes", "chess", "chess-bot", "sudoku", "gomoku", "userkv", "planner", "collections", "watchtower", "devtools", "postgres", "valkey"} {
 		services[name] = object{"image": "test/" + name + ":selected", "environment": object{}, "deploy": object{"replicas": 1}}
 	}
 	at(obj(services["database-broker"]), "healthcheck")["test"] = []any{"CMD", "/database-broker", "healthcheck"}
-	for _, c := range []string{"access_gateway", "files", "notes", "chess", "sudoku", "gomoku", "planner", "collections", "watchtower"} {
+	for _, c := range []string{"access_gateway", "files", "notes", "chess", "sudoku", "gomoku", "userkv", "planner", "collections", "watchtower"} {
 		at(obj(services[str(apps[c])]), "environment")["POSTGRES_URI_FROM"] = "http://database-broker:8080/v1/instances/postgres/" + c + "/uri"
 	}
 	at(obj(services["access-gateway"]), "environment")["REDIS_URI_FROM"] = "http://database-broker:8080/v1/instances/valkey/access_gateway/uri"
@@ -452,7 +452,7 @@ func TestPartialClientRetry(t *testing.T) {
 }
 
 func TestBoardGameBrokerMountsAndReplicaReadiness(t *testing.T) {
-	for _, app := range []string{"chess", "sudoku", "gomoku", "planner", "collections", "watchtower"} {
+	for _, app := range []string{"chess", "sudoku", "gomoku", "userkv", "planner", "collections", "watchtower"} {
 		t.Run(app, func(t *testing.T) {
 			f := newFixture(t)
 			at(obj(obj(obj(f.state["base"])["services"])[app]), "deploy")["replicas"] = 2

@@ -207,3 +207,11 @@ Manual Watchtower-to-Collections ingestion is optional and disabled by default.
 Enable both settings per app only after compatible images are published; follow
 [the trust, rollout and restore instructions](docs/operations.md#manual-watchtower-ingestion).
 The private HTTP listener has no published port or proxy route.
+
+## UserKV
+
+Set `USERKV_IMAGE_TAG` to a published release. Two private replicas share the
+`postgres/userkv` broker grant and verify existing Gateway assertions. The
+`home-userkv` network lets Home reach UserKV without joining the database
+network. There is no public route or port. Back up the entire database before
+upgrades. Keep origin names stable because they identify writers and readers.

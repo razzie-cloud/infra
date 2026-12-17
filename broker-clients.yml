@@ -36,6 +36,11 @@ clients:
     allow:
       - adapter: postgres
         instance: sudoku
+  userkv:
+    generation: 1
+    allow:
+      - adapter: postgres
+        instance: userkv
   planner:
     generation: 1
     allow:

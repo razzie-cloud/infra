@@ -11,6 +11,9 @@ secrets:
     file: ${NATS_IDENTITY_DIR:-./.local/nats}/broker.json
 
 networks:
+  home-userkv:
+    driver: overlay
+    internal: true
   web:
     driver: overlay
     attachable: true
@@ -61,6 +64,7 @@ services:
       - source: landing_apps_v14
         target: /etc/landing/apps.json
     networks:
+      - home-userkv
       - web
     deploy:
       labels:
@@ -497,6 +501,23 @@ services:
         caddy.route.5_reverse_proxy: "{{upstreams 8080}}"
       restart_policy:
         condition: on-failure
+
+  userkv:
+    image: ghcr.io/razzie-cloud/userkv:${USERKV_IMAGE_TAG:?Set USERKV_IMAGE_TAG in infra/.env}
+    environment:
+      ACCESS_GATEWAY_URL: http://access-gateway:8080
+      POSTGRES_URI_FROM: http://database-broker:8080/v1/instances/postgres/userkv/uri
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/userkv", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - home-userkv
+      - internal
+    deploy:
+      replicas: 2
 
   planner:
     image: ghcr.io/razzie-cloud/planner:${PLANNER_IMAGE_TAG:?Set PLANNER_IMAGE_TAG in infra/.env}

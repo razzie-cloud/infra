@@ -239,6 +239,34 @@ func TestChessBotSecretLifecycle(t *testing.T) {
 		})
 	}
 }
+func TestWatchtowerEligibilityTokenLifecycle(t *testing.T) {
+	f := newFixture(t)
+	f.env["BROKER_AUTH_MODE"] = "none"
+	f.env["WATCHTOWER_ELIGIBILITY_ENABLED"] = "true"
+	f.env["WATCHTOWER_SCHEDULING_ENABLED"] = "false"
+	base := obj(f.state["base"])
+	logical, name := "watchtower_eligibility_token", "watchtower_token_v2"
+	mountSecret(base, "access-gateway", logical, name, logical, 0)
+	mountSecret(base, "watchtower", logical, name, logical, 10001)
+
+	f.execute(true)
+	secret := clone(obj(obj(f.state["secret"])[name]))
+	if str(secret["ID"]) == "" {
+		t.Fatal("eligibility token was not created")
+	}
+	f.execute(true)
+	equal(t, obj(f.state["secret"])[name], secret)
+	creates := 0
+	for _, command := range arr(f.state["commands"]) {
+		args := arr(command)
+		if len(args) >= 3 && args[0] == "secret" && args[1] == "create" && args[2] == name {
+			equal(t, args, []any{"secret", "create", name, "-"})
+			creates++
+		}
+	}
+	equal(t, creates, 1)
+}
+
 func TestGenerationFailuresAndRetry(t *testing.T) {
 	f := newFixture(t)
 	for _, failure := range []string{"fail_generator", "truncate_generator", "interrupt_generator"} {

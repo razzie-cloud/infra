@@ -1,0 +1,40 @@
+# Optional private eligibility overlay. Render through infra/deploy.sh.
+services:
+  access-gateway:
+    environment:
+      WATCHTOWER_ORIGIN: https://watchtower.${DOMAIN:-razzie.cloud}
+      WATCHTOWER_ELIGIBILITY_SUBNET: ${WATCHTOWER_ELIGIBILITY_SUBNET:-172.31.227.0/28}
+      WATCHTOWER_ELIGIBILITY_TOKEN_FILE: /run/secrets/watchtower_eligibility_token
+    networks:
+      watchtower-eligibility:
+        aliases:
+          - watchtower-eligibility
+    secrets:
+      - source: watchtower_eligibility_token
+        mode: 0400
+
+  watchtower:
+    environment:
+      SCHEDULING_ENABLED: ${WATCHTOWER_SCHEDULING_ENABLED:-false}
+      ELIGIBILITY_ORIGIN: http://watchtower-eligibility:8081
+      ELIGIBILITY_TOKEN_FILE: /run/secrets/watchtower_eligibility_token
+    networks:
+      watchtower-eligibility:
+    secrets:
+      - source: watchtower_eligibility_token
+        uid: "10001"
+        gid: "10001"
+        mode: 0400
+
+networks:
+  watchtower-eligibility:
+    driver: overlay
+    internal: true
+    ipam:
+      config:
+        - subnet: ${WATCHTOWER_ELIGIBILITY_SUBNET:-172.31.227.0/28}
+
+secrets:
+  watchtower_eligibility_token:
+    external: true
+    name: ${WATCHTOWER_ELIGIBILITY_TOKEN_SECRET:-watchtower_eligibility_token}

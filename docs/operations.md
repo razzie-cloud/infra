@@ -777,3 +777,37 @@ schemas. On credential compromise revoke the affected grant and reconnect. Sched
 workers, autonomous retries and independent account eligibility remain a separate
 reviewed release. Run `python3 ../scripts/test-ingestion-config.py` and the offline
 infra helper tests for configuration checks; no validation command should deploy.
+
+## Watchtower scheduling
+
+The core stack defaults to manual checks. Review the Gateway eligibility
+contract and revocation window before enabling background checks. Watchtower
+uses a private overlay shared with Gateway, and Gateway binds the eligibility
+listener only to its address on that network. Set
+`WATCHTOWER_ELIGIBILITY_SUBNET` to an unused private subnet if the example
+overlaps a Swarm or host network.
+
+When private eligibility is enabled, `make deploy` creates or reuses the
+Docker secret named by `WATCHTOWER_ELIGIBILITY_TOKEN_SECRET`. Both services
+mount the same token. Watchtower sends it over HTTP on the private overlay
+to Gateway's listener on port 8081. Keep that network limited to the two
+services and run it only on trusted Swarm hosts. Plain HTTP relies on the
+private network to prevent others from reading the token or altering
+eligibility responses. To rotate the token, change the secret name and roll
+both services with scheduling disabled, then enable scheduling again.
+
+Set `WATCHTOWER_ELIGIBILITY_ENABLED=true` and leave
+`WATCHTOWER_SCHEDULING_ENABLED=false` while rolling out private Gateway support
+and upgrading every Watchtower replica. Check that the ordinary public Gateway
+route has no eligibility handler and the private listener authenticates only
+requests using the shared service token. Run `make config` with the selected environment to check
+stack rendering. Enable scheduling only after the replicas agree on the new
+quota implementation. Review the aggregate `source.check_totals` logs for
+starts, denials, quota delays, missed intervals and due lag.
+
+To stop scheduling, set `WATCHTOWER_SCHEDULING_ENABLED=false` and roll
+Watchtower with the private Gateway support left enabled. Each stopping
+replica cancels its scheduled observations. Rolling replacement leaves other
+replicas active until they stop. To immediately deny eligibility across
+Watchtower replicas, take the dedicated Gateway listener out of service.
+Manual checks continue under the shared quotas and saved schedules are kept.

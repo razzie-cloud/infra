@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/url"
 	"os"
 	"strconv"
@@ -8,6 +9,16 @@ import (
 )
 
 func (d *deployment) base() object {
+	eligible, err := strconv.ParseBool(fallback(d.env, "WATCHTOWER_ELIGIBILITY_ENABLED", "false"))
+	must(err)
+	scheduled, err := strconv.ParseBool(fallback(d.env, "WATCHTOWER_SCHEDULING_ENABLED", "false"))
+	must(err)
+	if scheduled && !eligible {
+		must(errors.New("WATCHTOWER_SCHEDULING_ENABLED requires WATCHTOWER_ELIGIBILITY_ENABLED"))
+	}
+	if eligible {
+		return d.compose("docker-stack.yml", "watchtower-scheduling.yml")
+	}
 	return d.compose("docker-stack.yml")
 }
 func (d *deployment) compose(files ...string) object {

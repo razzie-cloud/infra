@@ -183,7 +183,11 @@ func (d *deployment) execute(check bool) {
 	}
 	d.announce("prepare reusable resources")
 	d.prepareNATS(base)
-	for _, name := range []string{"postgres_password", "valkey_password", "chess_bot_token"} {
+	secrets := []string{"postgres_password", "valkey_password", "chess_bot_token"}
+	if name := str(obj(obj(base["secrets"])["watchtower_eligibility_token"])["name"]); name != "" {
+		secrets = append(secrets, name)
+	}
+	for _, name := range secrets {
 		if d.docker.inspect("secret", name) == nil {
 			d.docker.input([]byte(fmt.Sprintf("%x", random(32))), "secret", "create", name, "-")
 		}

@@ -561,6 +561,9 @@ services:
       ORIGIN: https://collections.${DOMAIN:-razzie.cloud}
       INGEST_PORT: ${COLLECTIONS_INGEST_PORT:-}
       INGEST_CLIENTS: ${COLLECTIONS_INGEST_CLIENTS:-}
+      MAX_ROWS: ${COLLECTIONS_MAX_ROWS:-10000}
+      MAX_COLLECTIONS: ${COLLECTIONS_MAX_COLLECTIONS:-128}
+      MAX_OWNER_BYTES: ${COLLECTIONS_MAX_OWNER_BYTES:-104857600}
       LANDING_ORIGIN: https://home.${DOMAIN:-razzie.cloud}
     healthcheck:
       test: ["CMD", "/usr/local/bin/collections", "healthcheck"]

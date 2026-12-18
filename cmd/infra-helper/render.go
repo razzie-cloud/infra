@@ -13,6 +13,14 @@ func (d *deployment) base() object {
 	must(err)
 	scheduled, err := strconv.ParseBool(fallback(d.env, "WATCHTOWER_SCHEDULING_ENABLED", "false"))
 	must(err)
+	telegram, err := strconv.ParseBool(fallback(d.env, "WATCHTOWER_TELEGRAM_ENABLED", "false"))
+	must(err)
+	if telegram && !eligible {
+		must(errors.New("WATCHTOWER_TELEGRAM_ENABLED requires WATCHTOWER_ELIGIBILITY_ENABLED"))
+	}
+	if eligible && d.env["WATCHTOWER_ELIGIBILITY_TOKEN_SECRET"] == "watchtower_telegram_key" {
+		must(errors.New("Watchtower requires separate secrets"))
+	}
 	if scheduled && !eligible {
 		must(errors.New("WATCHTOWER_SCHEDULING_ENABLED requires WATCHTOWER_ELIGIBILITY_ENABLED"))
 	}

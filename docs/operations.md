@@ -843,3 +843,26 @@ replica cancels its scheduled observations. Rolling replacement leaves other
 replicas active until they stop. To immediately deny eligibility across
 Watchtower replicas, take the dedicated Gateway listener out of service.
 Manual checks continue under the shared quotas and saved schedules are kept.
+
+## Watchtower Telegram
+
+Keep `WATCHTOWER_TELEGRAM_ENABLED=false` for the first rollout. Enable
+`WATCHTOWER_ELIGIBILITY_ENABLED=true` to prepare private eligibility and the
+separate `watchtower_telegram_key` Swarm secret. The helper creates this key
+once as 32 random bytes encoded in hex. Only Watchtower mounts it. Preserve
+it across releases and protect Swarm backups separately from PostgreSQL.
+Scheduling can stay off. Check migration 8, the key mount and authenticated
+private eligibility from both replicas before enabling Telegram. Allow outbound
+HTTPS to api.telegram.org. No inbound route is needed.
+
+After enabling both replicas, use the **Bot settings** tab to register a
+dedicated bot. Verify connection, a test message and /stop with a staging
+account before enrolling users. Never print tokens or log outbound request
+URLs. Disable Telegram on all replicas before rollback, restore or changing
+the encryption key. To reset after restore, with workers stopped, clear
+`telegram_jobs`, `telegram_pending`, `telegram_links` and `telegram_status`
+in one transaction. Link deletion removes monitor consent. Clear the stored
+bot token, ID and username and increment the configuration revision before
+starting workers if the old key is unavailable. Reverify the bot, then ask
+users to reconnect and opt in again. Removing local data cannot recall
+Telegram messages.

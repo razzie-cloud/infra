@@ -260,14 +260,19 @@ func TestWatchtowerEligibilityTokenLifecycle(t *testing.T) {
 	logical, name := "watchtower_eligibility_token", "watchtower_token_v2"
 	mountSecret(base, "access-gateway", logical, name, logical, 0)
 	mountSecret(base, "watchtower", logical, name, logical, 10001)
+	const key = "watchtower_telegram_key"
+	mountSecret(base, "watchtower", key, key, key, 10001)
+	f.env["WATCHTOWER_TELEGRAM_ENABLED"] = "true"
 
 	f.execute(true)
+	keySecret := clone(obj(obj(f.state["secret"])[key]))
 	secret := clone(obj(obj(f.state["secret"])[name]))
-	if str(secret["ID"]) == "" {
-		t.Fatal("eligibility token was not created")
+	if str(keySecret["ID"]) == "" || str(secret["ID"]) == "" {
+		t.Fatal("Watchtower secrets were not created")
 	}
 	f.execute(true)
 	equal(t, obj(f.state["secret"])[name], secret)
+	equal(t, obj(f.state["secret"])[key], keySecret)
 	creates := 0
 	for _, command := range arr(f.state["commands"]) {
 		args := arr(command)

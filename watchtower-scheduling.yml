@@ -15,12 +15,18 @@ services:
 
   watchtower:
     environment:
+      TELEGRAM_ENABLED: ${WATCHTOWER_TELEGRAM_ENABLED:-false}
+      TELEGRAM_KEY_FILE: /run/secrets/watchtower_telegram_key
       SCHEDULING_ENABLED: ${WATCHTOWER_SCHEDULING_ENABLED:-false}
       ELIGIBILITY_ORIGIN: http://watchtower-eligibility:8081
       ELIGIBILITY_TOKEN_FILE: /run/secrets/watchtower_eligibility_token
     networks:
       watchtower-eligibility:
     secrets:
+      - source: watchtower_telegram_key
+        uid: "10001"
+        gid: "10001"
+        mode: 0400
       - source: watchtower_eligibility_token
         uid: "10001"
         gid: "10001"
@@ -35,6 +41,9 @@ networks:
         - subnet: ${WATCHTOWER_ELIGIBILITY_SUBNET:-172.31.227.0/28}
 
 secrets:
+  watchtower_telegram_key:
+    external: true
+    name: watchtower_telegram_key
   watchtower_eligibility_token:
     external: true
     name: ${WATCHTOWER_ELIGIBILITY_TOKEN_SECRET:-watchtower_eligibility_token}

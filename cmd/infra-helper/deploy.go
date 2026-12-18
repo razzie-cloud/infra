@@ -181,6 +181,9 @@ func (d *deployment) execute(check bool) {
 	if name := str(obj(obj(base["secrets"])["watchtower_eligibility_token"])["name"]); name != "" {
 		secrets = append(secrets, name)
 	}
+	if name := str(obj(obj(base["secrets"])["watchtower_telegram_key"])["name"]); name != "" {
+		secrets = append(secrets, name)
+	}
 	for _, name := range secrets {
 		if d.docker.inspect("secret", name) == nil {
 			d.docker.input([]byte(fmt.Sprintf("%x", random(32))), "secret", "create", name, "-")

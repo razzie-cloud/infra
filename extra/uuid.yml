@@ -3,6 +3,7 @@ services:
     image: ghcr.io/razzie/uuid-server:${UUID_SERVER_IMAGE_TAG:-v1.1}
     networks:
       - extra-web
+      - uuid-egress
     deploy:
       labels:
         caddy: uuid.${DOMAIN:-razzie.cloud}
@@ -11,6 +12,9 @@ services:
         condition: on-failure
 
 networks:
+  # UUID seeds its generator from random.org. Keep extra-web internal.
+  uuid-egress:
+    driver: overlay
   extra-web:
     external: true
     name: ${STACK_NAME:-razzie-cloud}_extra-web

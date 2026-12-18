@@ -345,8 +345,9 @@ while Caddy restarts. Once Caddy is ready, run `make deploy-extra` to move all
 four services off `<STACK_NAME>_web`. Schedule this when RazChess has no active
 games because replacing its task clears in-memory sessions.
 
-Extras can reach one another and Caddy on `extra-web`. UUID and Hues have no
-other network or direct internet egress. GeoIP and RazChess also retain
+Extras can reach one another and Caddy on `extra-web`. Hues has no other
+network or direct internet egress. UUID alone joins the `uuid-egress` overlay
+created by `make deploy-extra`. GeoIP and RazChess also retain
 `<STACK_NAME>_internal` for their Valkey connections. Only the temporary helper
 needs to contact the broker on their behalf.
 
@@ -470,7 +471,11 @@ come from `ghcr.io/razzie`; optionally override `UUID_SERVER_IMAGE_TAG` and
 `GEOIP_SERVER_IMAGE_TAG` in `.env`. Verify published image tags before deploying.
 GeoIP joins both overlays and receives its own broker-managed Valkey URI at
 deployment; its entrypoint translates `REDIS_URI` into the upstream `--redis`
-flag. UUID joins only `extra-web` and needs no database.
+flag. UUID needs no database. It receives requests on `extra-web` and uses
+`uuid-egress` for outbound DNS and HTTPS to www.random.org. This overlay allows
+general outbound access. Without a seed, the task can appear healthy while
+requests hang. Verify that `https://uuid.<DOMAIN>/` returns a UUID within a few
+seconds and check the service logs for recurring seeder errors.
 
 Caddy publishes ports 80/443 in host mode so GeoIP receives the visitor's public
 IP in `X-Forwarded-For`. Point public DNS at the manager running Caddy; host-mode

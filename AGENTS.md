@@ -29,7 +29,8 @@
 - PostgreSQL, Valkey, NATS, the broker and the chess bot worker use the `internal` overlay. Gateway, Files, Notes,
   Chess, Sudoku and Planner join `internal` and `web`. Dozzle, whoami and Landing join `web`.
   Caddy uses `web` for core ingress and `extra-web` for all four extra apps.
-  Only RazChess and GeoIP also join `internal` among the extras.
+  Only RazChess and GeoIP also join `internal` among the extras. UUID alone
+  joins `uuid-egress` to seed from random.org. Keep `extra-web` internal.
   UserKV uses `internal` and shares
   the private `home-userkv` overlay with Landing. Only Caddy publishes
   ingress ports (80/443). Keep databases and broker APIs private.

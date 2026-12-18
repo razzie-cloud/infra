@@ -222,9 +222,17 @@ func TestExtraYAMLRoundTrip(t *testing.T) {
 	t.Setenv("DOMAIN", "example.test")
 	d := newDeployment(context.Background())
 	doc := d.compose(copied...)
+	egress := obj(obj(doc["networks"])["uuid-egress"])
+	equal(t, egress["driver"], "overlay")
+	if egress["internal"] == true || egress["external"] == true {
+		t.Fatal("deploy-extra must create an outbound-enabled UUID network")
+	}
 	for _, name := range []string{"0x40hues", "uuid-server", "geoip-server", "razchess"} {
 		want := object{"extra-web": nil}
-		if name == "geoip-server" || name == "razchess" {
+		switch name {
+		case "uuid-server":
+			want["uuid-egress"] = nil
+		case "geoip-server", "razchess":
 			want["internal"] = nil
 		}
 		equal(t, obj(obj(doc["services"])[name])["networks"], want)

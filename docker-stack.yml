@@ -14,6 +14,9 @@ networks:
   home-userkv:
     driver: overlay
     internal: true
+  extra-web:
+    driver: overlay
+    internal: true
   web:
     driver: overlay
     attachable: true
@@ -805,6 +808,7 @@ services:
     command: ["caddy", "docker-proxy"]
     networks:
       web:
+      extra-web:
       monitoring:
         aliases:
           - caddy-metrics
@@ -824,7 +828,7 @@ services:
       - caddy_config:/config
       - "${CADDY_CACHE_DIR:-caddy_cache}:/cache"
     environment:
-      CADDY_INGRESS_NETWORKS: "${STACK_NAME}_web"
+      CADDY_INGRESS_NETWORKS: "${STACK_NAME}_web,${STACK_NAME}_extra-web"
       CADDY_DOCKER_CADDYFILE_PATH: /etc/caddy/static-assets.caddy
       CADDY_STATIC_CACHE_POLICY: ${CADDY_STATIC_CACHE_POLICY:-asset_cache_disk}
       # CADDY_EMAIL: "system@${DOMAIN:-razzie.cloud}"   # optionally set ACME email

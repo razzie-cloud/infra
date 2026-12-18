@@ -7,7 +7,7 @@ services:
     entrypoint: ["sh", "-ec", 'exec /razchess --redis "$$REDIS_URI" "$$@"', "--"]
     networks:
       - internal
-      - web
+      - extra-web
     deploy:
       # Live game sessions are held in memory; Redis provides persistence.
       replicas: 1
@@ -23,9 +23,9 @@ services:
         condition: on-failure
 
 networks:
-  web:
+  extra-web:
     external: true
-    name: ${STACK_NAME:-razzie-cloud}_web
+    name: ${STACK_NAME:-razzie-cloud}_extra-web
   internal:
     external: true
     name: ${STACK_NAME:-razzie-cloud}_internal

@@ -27,7 +27,7 @@ func extraFixture(t *testing.T) *fixture {
 			}, "command": []any{"--session-timeout", "5m"}},
 			"uuid-server": object{"image": "test/uuid:selected"},
 		},
-		"networks": object{"web": object{"external": true, "name": "custom-stack_web"}},
+		"networks": object{"extra-web": object{"external": true, "name": "custom-stack_extra-web"}},
 	}
 	f.state["fetch_response"] = "# broker URI\nredis://user:p$word@valkey:6379/2\n\n200"
 	return f
@@ -46,7 +46,7 @@ func TestExtraDeployment(t *testing.T) {
 			equal(t, keys(obj(final["services"])), []string{"razchess", "uuid-server"})
 			equal(t, obj(obj(obj(final["services"])["razchess"])["environment"])["REDIS_URI"], "redis://user:p$word@valkey:6379/2")
 			equal(t, obj(obj(final["services"])["razchess"])["command"], []any{"--session-timeout", "5m"})
-			equal(t, obj(final["networks"])["web"], object{"external": true, "name": "custom-stack_web"})
+			equal(t, obj(final["networks"])["extra-web"], object{"external": true, "name": "custom-stack_extra-web"})
 			equal(t, f.state["extra_files"], []any{"extra/chess.yml", "extra/uuid.yaml"})
 			equal(t, f.lengths(), secretLengths)
 			for name, service := range before {
@@ -222,6 +222,13 @@ func TestExtraYAMLRoundTrip(t *testing.T) {
 	t.Setenv("DOMAIN", "example.test")
 	d := newDeployment(context.Background())
 	doc := d.compose(copied...)
+	for _, name := range []string{"0x40hues", "uuid-server", "geoip-server", "razchess"} {
+		want := object{"extra-web": nil}
+		if name == "geoip-server" || name == "razchess" {
+			want["internal"] = nil
+		}
+		equal(t, obj(obj(doc["services"])[name])["networks"], want)
+	}
 	bindings := extraBindings(doc)
 	equal(t, len(bindings), 2)
 	for _, b := range bindings {
@@ -230,7 +237,7 @@ func TestExtraYAMLRoundTrip(t *testing.T) {
 	d.validateStack(doc)
 	stackFile(doc, func(path string) {
 		rendered := string(d.docker.call("stack", "config", "-c", path))
-		for _, expected := range []string{"roundtrip_internal", "roundtrip_web", "uuid.example.test", "geoip.example.test", "razchess.example.test", "p$word", `--redis "$REDIS_URI"`} {
+		for _, expected := range []string{"roundtrip_internal", "roundtrip_extra-web", "uuid.example.test", "geoip.example.test", "razchess.example.test", "p$word", `--redis "$REDIS_URI"`} {
 			if !strings.Contains(rendered, expected) {
 				t.Fatalf("rendered stack missing %q", expected)
 			}

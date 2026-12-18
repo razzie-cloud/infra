@@ -27,8 +27,10 @@
   including any `v` prefix. Images must be published before deployment; changing
   a service checkout does not publish them.
 - PostgreSQL, Valkey, NATS, the broker and the chess bot worker use the `internal` overlay. Gateway, Files, Notes,
-  Chess, Sudoku, Planner, RazChess and GeoIP join `internal` and `web`; Caddy, Dozzle, whoami, UUID,
-  0x40hues, and the public landing service join `web`. UserKV uses `internal` and shares
+  Chess, Sudoku and Planner join `internal` and `web`. Dozzle, whoami and Landing join `web`.
+  Caddy uses `web` for core ingress and `extra-web` for all four extra apps.
+  Only RazChess and GeoIP also join `internal` among the extras.
+  UserKV uses `internal` and shares
   the private `home-userkv` overlay with Landing. Only Caddy publishes
   ingress ports (80/443). Keep databases and broker APIs private.
 - `make postgres-upgrade` is an explicit maintenance operation, never validation.

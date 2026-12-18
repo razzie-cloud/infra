@@ -339,9 +339,18 @@ pulls their images, obtains database credentials, and deploys only those service
 Both targets also work from the parent checkout with `INFRA_ENV_FILE`; infra uses
 `ENV_FILE`. Domain, image and Docker context overrides work as for core deployment.
 
-Run `make deploy` first. Extras use external references to the core stack's
-`<STACK_NAME>_web` and `<STACK_NAME>_internal` networks and keep their existing
-service names. Core and extra deployments share the deployment lock, never prune,
+Run `make deploy` first to create the internal-only `<STACK_NAME>_extra-web`
+overlay and attach Caddy to both ingress networks. Allow for a brief interruption
+while Caddy restarts. Once Caddy is ready, run `make deploy-extra` to move all
+four services off `<STACK_NAME>_web`. Schedule this when RazChess has no active
+games because replacing its task clears in-memory sessions.
+
+Extras can reach one another and Caddy on `extra-web`. UUID and Hues have no
+other network or direct internet egress. GeoIP and RazChess also retain
+`<STACK_NAME>_internal` for their Valkey connections. Only the temporary helper
+needs to contact the broker on their behalf.
+
+Core and extra deployments share the deployment lock, never prune,
 and leave each other's service specs unchanged. Removed YAML files do not remove
 running services; remove obsolete services explicitly after reviewing them.
 
@@ -354,14 +363,14 @@ services:
     labels:
       io.razzie.broker.env.REDIS_URI: valkey/example?client=example
       io.razzie.broker.env.DATABASE_URL: postgres/example?client=example
-    networks: [internal, web]
+    networks: [internal, extra-web]
 networks:
   internal:
     external: true
     name: ${STACK_NAME:-razzie-cloud}_internal
-  web:
+  extra-web:
     external: true
-    name: ${STACK_NAME:-razzie-cloud}_web
+    name: ${STACK_NAME:-razzie-cloud}_extra-web
 ```
 
 Each label maps an environment variable to `adapter/instance?client=client_id`.
@@ -461,7 +470,7 @@ come from `ghcr.io/razzie`; optionally override `UUID_SERVER_IMAGE_TAG` and
 `GEOIP_SERVER_IMAGE_TAG` in `.env`. Verify published image tags before deploying.
 GeoIP joins both overlays and receives its own broker-managed Valkey URI at
 deployment; its entrypoint translates `REDIS_URI` into the upstream `--redis`
-flag. UUID joins only `web` and needs no database.
+flag. UUID joins only `extra-web` and needs no database.
 
 Caddy publishes ports 80/443 in host mode so GeoIP receives the visitor's public
 IP in `X-Forwarded-For`. Point public DNS at the manager running Caddy; host-mode
@@ -472,7 +481,7 @@ certificate issuance retries to complete.
 ## 0x40hues
 
 0x40hues retains the public `hues.razzie.cloud` hostname, proxying to port 8080
-without gateway authentication. It joins only `web` and needs no database,
+without gateway authentication. It joins only `extra-web` and needs no database,
 secret, or persistent volume. Its image comes from `ghcr.io/razzie/0x40hues`;
 `HUES_IMAGE_TAG` optionally overrides the fixed extra YAML default. `make latest-tags`
 does not query its remote or change the override.
